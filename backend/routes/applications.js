@@ -60,6 +60,9 @@ router.put('/:id', requireAuth, (req, res) => {
   }
 
   const { status } = req.body;
+  if (!['Approved', 'Rejected'].includes(status)) return res.status(400).json({ error: 'Status must be Approved or Rejected' });
+  if (app.status !== 'Pending') return res.status(409).json({ error: `This application was already ${app.status.toLowerCase()}` });
+  if (status === 'Approved' && property.availableSlots <= 0) return res.status(409).json({ error: 'No open slots left in this room' });
   const now = new Date().toISOString();
   db.prepare('UPDATE applications SET status = ?, updatedAt = ? WHERE id = ?').run(status, now, req.params.id);
 
@@ -74,16 +77,16 @@ router.put('/:id', requireAuth, (req, res) => {
     const dueStr = dueDate.toISOString().split('T')[0];
     
     // 1 Month Advance
-    db.prepare('INSERT INTO payments (id, tenantId, landlordId, propertyId, amount, month, dueDate, status) VALUES (?,?,?,?,?,?,?,?)').run(
-      'pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, property.price, '1st Month Advance', dueStr, 'Pending'
+    db.prepare('INSERT INTO payments (id, tenantId, landlordId, propertyId, amount, month, dueDate, status, createdAt) VALUES (?,?,?,?,?,?,?,?,?)').run(
+      'pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, property.price, '1st Month Advance', dueStr, 'Pending', now
     );
     // Security Deposit - Month 1
-    db.prepare('INSERT INTO payments (id, tenantId, landlordId, propertyId, amount, month, dueDate, status) VALUES (?,?,?,?,?,?,?,?)').run(
-      'pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, property.price, 'Security Deposit (Pt 1)', dueStr, 'Pending'
+    db.prepare('INSERT INTO payments (id, tenantId, landlordId, propertyId, amount, month, dueDate, status, createdAt) VALUES (?,?,?,?,?,?,?,?,?)').run(
+      'pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, property.price, 'Security Deposit (Pt 1)', dueStr, 'Pending', now
     );
     // Security Deposit - Month 2
-    db.prepare('INSERT INTO payments (id, tenantId, landlordId, propertyId, amount, month, dueDate, status) VALUES (?,?,?,?,?,?,?,?)').run(
-      'pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, property.price, 'Security Deposit (Pt 2)', dueStr, 'Pending'
+    db.prepare('INSERT INTO payments (id, tenantId, landlordId, propertyId, amount, month, dueDate, status, createdAt) VALUES (?,?,?,?,?,?,?,?,?)').run(
+      'pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, property.price, 'Security Deposit (Pt 2)', dueStr, 'Pending', now
     );
   }
 
@@ -99,6 +102,7 @@ router.put('/:id', requireAuth, (req, res) => {
 router.delete('/:id', requireAuth, (req, res) => {
   const app = db.prepare('SELECT * FROM applications WHERE id = ?').get(req.params.id);
   if (!app || app.tenantId !== req.user.id) return res.status(403).json({ error: 'Forbidden' });
+  if (app.status !== 'Pending') return res.status(409).json({ error: 'Only pending applications can be withdrawn. Message your landlord instead.' });
   db.prepare('DELETE FROM applications WHERE id = ?').run(req.params.id);
   res.json({ success: true });
 });

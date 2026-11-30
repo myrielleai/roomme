@@ -25,18 +25,17 @@ const LoginPage = {
               <a onclick="LoginPage.forgotPassword()" style="font-size:var(--font-sm);color:var(--accent-primary);cursor:pointer">Forgot password?</a>
             </div>
             <button type="submit" class="btn btn-primary btn-lg w-full" id="login-btn">Sign In</button>
-            <div class="auth-divider">or demo login</div>
+            <div id="demo-logins" hidden>
+            <div class="auth-divider">or try a demo account</div>
             <div style="display:flex;gap:var(--space-3)">
               <button type="button" class="btn btn-secondary w-full" onclick="LoginPage.quickLogin('tenant')">
-                🎓 Demo Student
+                Student demo
               </button>
               <button type="button" class="btn btn-secondary w-full" onclick="LoginPage.quickLogin('landlord')">
-                🏠 Demo Landlord
+                Landlord demo
               </button>
             </div>
-            <button type="button" class="btn btn-secondary w-full" onclick="LoginPage.quickLogin('admin')" style="margin-top:-8px">
-              🛡️ Demo Admin
-            </button>
+            </div>
           </form>
           <div class="auth-footer">
             Don't have an account? <a onclick="Router.navigate('/register')">Sign Up</a>
@@ -85,20 +84,27 @@ const LoginPage = {
   },
 
 
+  // Show the demo buttons only if this server allows them (DEMO_LOGINS env)
+  afterRender() {
+    API.get('/config').then(cfg => {
+      const box = document.getElementById('demo-logins');
+      if (box && cfg && cfg.demoLogins) box.hidden = false;
+    }).catch(() => {});
+  },
+
   async quickLogin(role) {
     const demoUsers = {
       tenant:   { email: 'maria.santos@university.edu', password: 'password123' },
       landlord: { email: 'angela.cruz@email.com',       password: 'password123' },
-      admin:    { email: 'admin@roomme.com',             password: 'admin123'    }
     };
     const creds = demoUsers[role];
-    Toast.info('Logging in...', `Demo ${role} account`);
+    if (!creds) return;
     const result = await Auth.login(creds.email, creds.password);
     if (result.success) {
       Toast.success('Welcome!', `Signed in as ${result.user.fullName} (${role})`);
       Router.navigate('/dashboard');
     } else {
-      Toast.error('Demo Login Failed', result.message + ' — make sure the server is running!');
+      Toast.error("Couldn't sign in", result.message);
     }
   }
 };

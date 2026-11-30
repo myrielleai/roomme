@@ -21,12 +21,21 @@ const API = {
     return h;
   },
 
+  // Any change on the server makes the router's cached data stale
+  dirty: true,
+
   async _request(method, path, body, isForm) {
+    if (method !== 'GET') API.dirty = true;
     const opts = { method, headers: this._headers(isForm) };
     if (body) opts.body = isForm ? body : JSON.stringify(body);
     try {
-      const res = await fetch(API_BASE + path, opts);
-      const data = await res.json();
+      let res;
+      try {
+        res = await fetch(API_BASE + path, opts);
+      } catch (networkErr) {
+        throw new Error("Can't reach the RoomMe server. If it's been idle it takes about a minute to wake up, so try again shortly.");
+      }
+      const data = await res.json().catch(() => ({ error: `The server sent an unexpected response (${res.status})` }));
       if (!res.ok) throw new Error(data.error || 'Request failed');
       return data;
     } catch (e) {

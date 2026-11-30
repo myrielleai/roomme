@@ -31,25 +31,32 @@ const ProfilePage = {
             <div class="form-row">
               <div class="form-group">
                 <label class="form-label">Full Name</label>
-                <input type="text" class="form-input" id="prof-name" value="${user.fullName}" />
+                <input type="text" class="form-input" id="prof-name" value="${escapeHtml(user.fullName)}" required />
               </div>
               <div class="form-group">
                 <label class="form-label">Email</label>
-                <input type="email" class="form-input" id="prof-email" value="${user.email}" />
+                <input type="email" class="form-input" id="prof-email" value="${escapeHtml(user.email)}" readonly aria-describedby="email-note" style="background:var(--sand);color:var(--ink-2)" />
+                <small id="email-note" style="color:var(--muted)">Your sign-in email can't be changed here.</small>
               </div>
             </div>
             <div class="form-row">
               <div class="form-group">
                 <label class="form-label">Phone</label>
-                <input type="tel" class="form-input" id="prof-phone" value="${user.phone || ''}" />
+                <input type="tel" class="form-input" id="prof-phone" value="${escapeHtml(user.phone || '')}" />
               </div>
               ${user.role === 'tenant' ? `
                 <div class="form-group">
                   <label class="form-label">University</label>
-                  <input type="text" class="form-input" id="prof-uni" value="${user.university || ''}" />
+                  <input type="text" class="form-input" id="prof-uni" value="${escapeHtml(user.university || '')}" />
                 </div>
               ` : '<div class="form-group"></div>'}
             </div>
+            ${user.role === 'landlord' ? `
+            <div class="form-group">
+              <label class="form-label" for="prof-payout">How tenants pay you</label>
+              <textarea class="form-textarea" id="prof-payout" rows="3" maxlength="300" placeholder="e.g. GCash 0917 000 0000 (Angela C.) or BPI savings 0000-0000-00">${escapeHtml(user.payoutInfo || '')}</textarea>
+              <small style="color:var(--muted)">Your tenants see this when they pay rent. RoomMe never holds the money.</small>
+            </div>` : ''}
             <button type="submit" class="btn btn-primary">Save Changes</button>
           </form>
         </div>
@@ -193,7 +200,7 @@ const ProfilePage = {
               </div>
               <div class="form-group">
                 <label class="form-label">New Password</label>
-                <input type="password" class="form-input" id="pwd-new" placeholder="Enter new password (min. 6 chars)" />
+                <input type="password" class="form-input" id="pwd-new" placeholder="At least 8 characters" minlength="8" />
               </div>
             </div>
             <button type="submit" class="btn btn-secondary">Change Password</button>
@@ -308,49 +315,76 @@ const ProfilePage = {
     }
   },
 
+  // Save a profile change on the server, then keep the local copy in sync
+  async persist(changes, btn, okTitle, okText) {
+    const label = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+    try {
+      const updated = await API.put('/users/me', changes);
+      Object.assign(Auth.getCurrentUser(), updated);
+      localStorage.setItem('roomme_user_data', JSON.stringify(Auth.getCurrentUser()));
+      Toast.success(okTitle, okText);
+      Navbar.render();
+      if (btn) {
+        btn.textContent = 'Saved';
+        btn.classList.add('is-done');
+        setTimeout(() => { btn.textContent = label; btn.classList.remove('is-done'); btn.disabled = false; }, 1400);
+      }
+      return true;
+    } catch (err) {
+      Toast.error("Couldn't save", err.message);
+      if (btn) { btn.disabled = false; btn.textContent = label; }
+      return false;
+    }
+  },
+
   save(e) {
     e.preventDefault();
-    const user = Auth.getCurrentUser();
-    user.fullName = document.getElementById('prof-name').value;
-    user.email = document.getElementById('prof-email').value;
-    user.phone = document.getElementById('prof-phone').value;
+    const changes = {
+      fullName: document.getElementById('prof-name').value.trim(),
+      phone: document.getElementById('prof-phone').value.trim(),
+    };
     const uniEl = document.getElementById('prof-uni');
-    if (uniEl) user.university = uniEl.value;
-    user.avatar = user.fullName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
-    Toast.success('Profile Updated', 'Your information has been saved');
-    Navbar.render();
-    Router.navigate('/profile');
+    if (uniEl) changes.university = uniEl.value.trim();
+    const payoutEl = document.getElementById('prof-payout');
+    if (payoutEl) changes.payoutInfo = payoutEl.value;
+    if (!changes.fullName) { Toast.error('Name needed', 'Enter your full name'); return; }
+    this.persist(changes, e.submitter || e.target.querySelector('button[type="submit"]'), 'Profile saved', 'Your details are up to date.');
   },
 
   saveLifestyle(e) {
     e.preventDefault();
     const user = Auth.getCurrentUser();
-    user.lifestyle = {
+    const lifestyle = {
       sleepSchedule: document.getElementById('pref-sleep').value,
       cleanliness: document.getElementById('pref-clean').value,
       studyHabits: document.getElementById('pref-study').value,
       noiseTolerance: document.getElementById('pref-noise').value,
       genderPreference: document.getElementById('pref-gender').value
     };
-    Toast.success('Preferences Updated', 'Roommate matching will use your new preferences');
+    this.persist({ lifestyle }, e.submitter || e.target.querySelector('button[type="submit"]'), 'Preferences saved', 'Roommate matches now use your new preferences.');
   },
 
-  changePassword(e) {
+  async changePassword(e) {
     e.preventDefault();
     const user = Auth.getCurrentUser();
     const current = document.getElementById('pwd-current').value;
     const newPwd = document.getElementById('pwd-new').value;
-    if (current !== user.password) {
-      Toast.error('Wrong Password', 'Your current password is incorrect');
+    if (newPwd.length < 8) {
+      Toast.error('Password too short', 'Use at least 8 characters.');
       return;
     }
-    if (newPwd.length < 6) {
-      Toast.error('Too Short', 'Password must be at least 6 characters');
-      return;
+    const btn = e.submitter || e.target.querySelector('button[type="submit"]');
+    if (btn) { btn.disabled = true; btn.textContent = 'Changing…'; }
+    try {
+      await API.put(`/users/${user.id}/change-password`, { currentPassword: current, newPassword: newPwd });
+      Toast.success('Password changed', 'Use your new password next time you sign in.');
+      document.getElementById('pwd-current').value = '';
+      document.getElementById('pwd-new').value = '';
+    } catch (err) {
+      Toast.error("Password not changed", err.message);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Change Password'; }
     }
-    user.password = newPwd;
-    Toast.success('Password Changed', 'Your password has been updated');
-    document.getElementById('pwd-current').value = '';
-    document.getElementById('pwd-new').value = '';
   }
 };

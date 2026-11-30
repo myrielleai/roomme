@@ -106,10 +106,33 @@ addColumnIfMissing('properties', 'certificate', 'TEXT');
 addColumnIfMissing('properties', 'lat', 'REAL');
 addColumnIfMissing('properties', 'lng', 'REAL');
 addColumnIfMissing('users', 'emailNotifications', 'INTEGER DEFAULT 1');
+addColumnIfMissing('users', 'payoutInfo', 'TEXT');
 db.exec('CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversationId, sentAt);');
 db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(userId, timestamp);');
 
 // ─── Seed Data ───────────────────────────────────────────────────────────────
+// The demo admin's password: ADMIN_PASSWORD if set; a random one (printed once to the
+// server log) in production; the well-known 'admin123' only for local development.
+function demoAdminPassword() {
+  if (process.env.ADMIN_PASSWORD) return process.env.ADMIN_PASSWORD;
+  if (process.env.NODE_ENV !== 'production') return 'admin123';
+  const pw = require('crypto').randomBytes(9).toString('base64url');
+  console.log(`🔑 Demo admin (admin@roomme.com) password: ${pw}  (set ADMIN_PASSWORD to choose your own)`);
+  return pw;
+}
+
+// Real admin account from environment variables, created once if it doesn't exist
+function ensureAdmin() {
+  const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD;
+  if (!email || !password) return;
+  if (db.prepare('SELECT id FROM users WHERE lower(email) = ?').get(email)) return;
+  db.prepare(`INSERT INTO users (id, fullName, email, passwordHash, role, avatar, verified, emailVerified, verificationBadge, createdAt)
+    VALUES (?, ?, ?, ?, 'admin', 'AD', 1, 1, 1, ?)`)
+    .run('u_admin_' + require('crypto').randomBytes(4).toString('hex'), 'RoomMe Admin', email, bcrypt.hashSync(password, 10), new Date().toISOString().split('T')[0]);
+  console.log(`🔑 Admin account created for ${email}`);
+}
+
 function seed() {
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM users').get();
   if (n > 0 || process.env.SEED_DEMO_DATA === 'false') return; // already has data
@@ -125,7 +148,7 @@ function seed() {
     iU.run('u2','James Reyes','james.reyes@university.edu','+63 918 234 5678',h('password123'),'tenant','JR','https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&h=200&fit=crop&crop=face&q=80','Ateneo de Manila University','2nd Year',JSON.stringify({sleepSchedule:'Night Owl',cleanliness:'Moderate',studyHabits:'Room Studier',noiseTolerance:'Moderate',genderPreference:'Male'}),1,1,1,0,'2025-10-01');
     iU.run('u3','Angela Cruz','angela.cruz@email.com','+63 919 345 6789',h('password123'),'landlord','AC','https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=200&h=200&fit=crop&crop=face&q=80',null,null,'{}',1,1,1,1,'2025-08-20');
     iU.run('u4','Roberto Tan','roberto.tan@email.com','+63 920 456 7890',h('password123'),'landlord','RT','https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=200&h=200&fit=crop&crop=face&q=80',null,null,'{}',1,1,0,0,'2025-11-05');
-    iU.run('u5','Admin User','admin@roomme.com','+63 921 567 8901',h('admin123'),'admin','AU','https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&h=200&fit=crop&crop=face&q=80',null,null,'{}',1,1,1,0,'2025-01-01');
+    iU.run('u5','Admin User','admin@roomme.com','+63 921 567 8901',h(demoAdminPassword()),'admin','AU','https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&h=200&fit=crop&crop=face&q=80',null,null,'{}',1,1,1,0,'2025-01-01');
     iU.run('u6','Sofia Garcia','sofia.garcia@university.edu','+63 922 678 9012',h('password123'),'tenant','SG','https://images.unsplash.com/photo-1488426862026-3ee34c7e56cd?w=200&h=200&fit=crop&crop=face&q=80','De La Salle University','4th Year',JSON.stringify({sleepSchedule:'Early Bird',cleanliness:'Very Tidy',studyHabits:'Café Studier',noiseTolerance:'Quiet',genderPreference:'Female'}),1,1,1,0,'2025-09-30');
     iU.run('u7','Miguel Lopez','miguel.lopez@university.edu','+63 923 789 0123',h('password123'),'tenant','ML','https://images.unsplash.com/photo-1531427186611-ecfd6d936c79?w=200&h=200&fit=crop&crop=face&q=80','University of Santo Tomas','1st Year',JSON.stringify({sleepSchedule:'Night Owl',cleanliness:'Moderate',studyHabits:'Room Studier',noiseTolerance:'High',genderPreference:'Male'}),0,0,0,0,'2025-12-01');
     iU.run('u8','Daniel Villanueva','daniel.v@university.edu','+63 924 123 4567',h('password123'),'tenant','DV','https://images.unsplash.com/photo-1542909168-82c3e7fdca5c?w=200&h=200&fit=crop&crop=face&q=80','De La Salle University','2nd Year',JSON.stringify({sleepSchedule:'Early Bird',cleanliness:'Moderate',studyHabits:'Café Studier',noiseTolerance:'Moderate',genderPreference:'Any'}),1,1,0,0,'2025-12-05');
@@ -187,6 +210,7 @@ function seed() {
     db.prepare('INSERT OR IGNORE INTO favorites VALUES (?,?,?,?)').run('fav1','u1','p3',now);
     db.prepare('INSERT OR IGNORE INTO favorites VALUES (?,?,?,?)').run('fav2','u1','p6',now);
 
+    db.prepare("UPDATE users SET payoutInfo = ? WHERE role = 'landlord'").run('Demo account: GCash 0900 000 0000. This is a sample listing, so please don\'t send real money.');
     require('./seed_more_users')(db);
     require('./seed_even_more')(db);
     if (!usingTurso) db.exec('COMMIT;');
@@ -198,6 +222,7 @@ function seed() {
 }
 
 seed();
+ensureAdmin();
 
 module.exports = db;
 module.exports.usingTurso = usingTurso;

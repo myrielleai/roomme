@@ -34,6 +34,7 @@ const Realtime = {
     });
 
     s.on('notification:new', (n) => {
+      API.dirty = true; // e.g. a landlord approved you: refresh data on next page
       if (NOTIFICATIONS_DATA.some(x => x.id === n.id)) return;
       NOTIFICATIONS_DATA.unshift(n);
       Navbar.render();

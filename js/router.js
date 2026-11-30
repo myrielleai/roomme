@@ -15,15 +15,40 @@ const Router = {
     this.resolve();
   },
 
+  _lastSync: 0,
+
+  // Thin bar at the top while data loads, shown only if loading takes a moment
+  loading(on) {
+    let bar = document.getElementById('route-progress');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'route-progress';
+      bar.setAttribute('role', 'progressbar');
+      bar.setAttribute('aria-label', 'Loading');
+      document.body.appendChild(bar);
+    }
+    clearTimeout(this._barTimer);
+    if (on) this._barTimer = setTimeout(() => bar.classList.add('on'), 150);
+    else { bar.classList.remove('on'); }
+  },
+
   async resolve() {
     const hash = window.location.hash.slice(1) || '/';
     const content = document.getElementById('page-content');
+    this.loading(true);
+    try { await this._resolve(hash, content); } finally { this.loading(false); }
+  },
+
+  async _resolve(hash, content) {
 
     let html = '';
     let pageObj = null;
 
     // Sync live data for ALL authenticated users before rendering ANY page
-    if (Auth.isAuthenticated()) {
+    // Re-download everything only when it might have changed: after you changed
+    // something, after 30 seconds, or on first load. Live updates arrive by socket.
+    const stale = API.dirty || Date.now() - this._lastSync > 30000;
+    if (Auth.isAuthenticated() && stale) {
       try {
         const [liveUsers, liveProperties, livePayments, liveApps, liveMaintenance, liveMessages, liveNotifs] = await Promise.all([
           API.get('/users'),
@@ -55,6 +80,8 @@ const Router = {
         if (Array.isArray(liveMaintenance)) MAINTENANCE_DATA = liveMaintenance;
         if (Array.isArray(liveMessages)) MESSAGES_DATA = liveMessages;
         if (Array.isArray(liveNotifs)) NOTIFICATIONS_DATA = liveNotifs;
+        API.dirty = false;
+        this._lastSync = Date.now();
         
       } catch (e) {
         console.error('Failed to sync live data:', e.message);

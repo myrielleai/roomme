@@ -42,7 +42,7 @@ const RegisterPage = {
         <div class="form-row">
           <div class="form-group">
             <label class="form-label">Password</label>
-            <input type="password" class="form-input" id="reg-password" placeholder="Min. 8 characters" required minlength="6" />
+            <input type="password" class="form-input" id="reg-password" placeholder="At least 8 characters" required minlength="8" />
           </div>
           <div class="form-group">
             <label class="form-label">Confirm Password</label>

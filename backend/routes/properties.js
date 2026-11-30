@@ -4,6 +4,7 @@ const path = require('path');
 const { v4: uuid } = require('uuid');
 const db = require('../database');
 const requireAuth = require('../middleware/auth');
+const { optionalAuth } = require('../middleware/auth');
 const geo = require('../services/geo');
 const { notifyAdmins } = require('../services/notify');
 
@@ -34,8 +35,23 @@ function parseProperty(p) {
   };
 }
 
+// What a given viewer may see of a listing:
+//  • the land title/certificate only to its owner and admins
+//  • the exact address and pin only to logged-in users (guests get the area + a rounded pin)
+function forViewer(p, user) {
+  if (!p) return p;
+  const isOwner = user && (user.role === 'admin' || user.id === p.landlordId);
+  const out = { ...p, hasCertificate: !!p.certificate };
+  if (!isOwner) delete out.certificate;
+  if (!user) {
+    out.address = p.location;
+    if (out.lat != null) { out.lat = Math.round(out.lat * 200) / 200; out.lng = Math.round(out.lng * 200) / 200; }
+  }
+  return out;
+}
+
 // GET /api/properties
-router.get('/', (req, res) => {
+router.get('/', optionalAuth, (req, res) => {
   const { location, type, minPrice, maxPrice, gender, search } = req.query;
   let query = 'SELECT * FROM properties WHERE 1=1';
   const params = [];
@@ -46,16 +62,16 @@ router.get('/', (req, res) => {
   if (maxPrice) { query += ' AND price <= ?'; params.push(Number(maxPrice)); }
   if (search)   { query += ' AND (title LIKE ? OR description LIKE ? OR location LIKE ?)'; params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
   query += ' ORDER BY rating DESC';
-  const rows = db.prepare(query).all(...params).map(parseProperty);
+  const rows = db.prepare(query).all(...params).map(parseProperty).map(p => forViewer(p, req.user));
   res.json(rows);
 });
 
 // GET /api/properties/:id
-router.get('/:id', (req, res) => {
+router.get('/:id', optionalAuth, (req, res) => {
   const p = db.prepare('SELECT * FROM properties WHERE id = ?').get(req.params.id);
   if (!p) return res.status(404).json({ error: 'Property not found' });
   const landlord = db.prepare('SELECT id, fullName, avatar, photo, verificationBadge, role FROM users WHERE id = ?').get(p.landlordId);
-  res.json({ ...parseProperty(p), landlord });
+  res.json({ ...forViewer(parseProperty(p), req.user), landlord });
 });
 
 // POST /api/properties — Landlord creates listing
@@ -65,6 +81,7 @@ router.post('/', requireAuth, upload.fields([{ name: 'photos', maxCount: 5 }, { 
   }
   const { title, address, location, price, capacity, availableSlots, type, description, amenities, rules, genderPreference } = req.body;
   if (!title || !address || !price || !type) return res.status(400).json({ error: 'Missing required fields' });
+  if (!(Number(price) > 0) || !(Number(capacity) >= 1)) return res.status(400).json({ error: 'Enter a price and a capacity of at least 1' });
   const pin = validCoords(req.body.lat, req.body.lng);
   const uploadedPhotos = (req.files.photos || []).map(f => `data:${f.mimetype};base64,${f.buffer.toString('base64')}`);
   const certificateFile = req.files.certificate ? req.files.certificate[0] : null;
@@ -76,7 +93,7 @@ router.post('/', requireAuth, upload.fields([{ name: 'photos', maxCount: 5 }, { 
       description, amenities, rules, photos, landlordId, rating, reviews, verified,
       genderPreference, distanceFromUni, available, certificate, lat, lng, createdAt)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,0,?,?,1,?,?,?,?)
-  `).run(id, title, address, location, Number(price), Number(capacity), Number(availableSlots), type,
+  `).run(id, title, address, location, Number(price), Number(capacity), Math.max(0, Math.min(Number(availableSlots) || 0, Number(capacity))), type,
     description, JSON.stringify(amenities ? (Array.isArray(amenities) ? amenities : amenities.split(',').map(a=>a.trim())) : []),
     JSON.stringify(rules ? (Array.isArray(rules) ? rules : rules.split(',').map(r=>r.trim())) : []),
     JSON.stringify(uploadedPhotos), req.user.id,
@@ -94,13 +111,20 @@ router.put('/:id', requireAuth, (req, res) => {
   const p = db.prepare('SELECT * FROM properties WHERE id = ?').get(req.params.id);
   if (!p) return res.status(404).json({ error: 'Not found' });
   if (req.user.role !== 'admin' && p.landlordId !== req.user.id) return res.status(403).json({ error: 'Forbidden' });
-  const { title, address, location, price, capacity, availableSlots, type, description, genderPreference, verified } = req.body;
+  const { title, address, location, price, capacity, type, description, genderPreference } = req.body;
+  // Only admins can mark a listing verified (landlords used to be able to verify themselves)
+  const verified = req.user.role === 'admin' ? req.body.verified : undefined;
+  const num = v => (v === undefined || v === null || v === '' ? null : Number(v));
+  const cap = num(capacity) ?? p.capacity;
+  let availableSlots = num(req.body.availableSlots);
+  if (availableSlots !== null) availableSlots = Math.max(0, Math.min(availableSlots, cap));
+  if (num(price) !== null && !(num(price) > 0)) return res.status(400).json({ error: 'Price must be more than 0' });
   db.prepare(`UPDATE properties SET title=COALESCE(?,title), address=COALESCE(?,address),
     location=COALESCE(?,location), price=COALESCE(?,price), capacity=COALESCE(?,capacity),
     availableSlots=COALESCE(?,availableSlots), type=COALESCE(?,type),
     description=COALESCE(?,description), genderPreference=COALESCE(?,genderPreference),
     verified=COALESCE(?,verified), available=CASE WHEN COALESCE(?,availableSlots)>0 THEN 1 ELSE 0 END WHERE id=?`)
-    .run(title||null, address||null, location||null, price||null, capacity||null, availableSlots||null, type||null, description||null, genderPreference||null, verified!==undefined?Number(verified):null, availableSlots||null, req.params.id);
+    .run(title||null, address||null, location||null, num(price), num(capacity), availableSlots, type||null, description||null, genderPreference||null, verified!==undefined?Number(!!verified):null, availableSlots, req.params.id);
   const pin = validCoords(req.body.lat, req.body.lng);
   if (pin) db.prepare('UPDATE properties SET lat = ?, lng = ? WHERE id = ?').run(pin.lat, pin.lng, req.params.id);
   else if (address && address !== p.address) geo.geocodeProperty(req.params.id, address);

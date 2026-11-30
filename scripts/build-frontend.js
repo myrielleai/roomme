@@ -20,8 +20,9 @@ if (!apiUrl) {
   console.error('❌ ROOMME_API_URL must start with https:// (got "' + apiUrl + '")');
   process.exit(1);
 }
+const mapKey = (process.env.CARTO_BASEMAP_KEY || '').trim();
 fs.writeFileSync(
   path.join(out, 'js', 'config.js'),
-  `// Generated at build time\nwindow.ROOMME_API_URL = ${JSON.stringify(apiUrl)};\n`
+  `// Generated at build time\nwindow.ROOMME_API_URL = ${JSON.stringify(apiUrl)};\nwindow.ROOMME_MAP_KEY = ${JSON.stringify(mapKey)};\n`
 );
-console.log(`✅ Frontend built into dist/ (API: ${apiUrl || 'same origin'})`);
+console.log(`✅ Frontend built into dist/ (API: ${apiUrl || 'same origin'}, map: ${mapKey ? 'CARTO' : 'OpenStreetMap'})`);

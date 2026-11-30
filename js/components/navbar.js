@@ -204,7 +204,7 @@ const Navbar = {
     if (user) {
       NOTIFICATIONS_DATA.forEach(n => { if (n.userId === user.id) n.read = true; });
       Navbar.render();
-      Toast.success('Done', 'All notifications marked as read');
+      API.put('/notifications/read-all').catch(() => {});
     }
   },
 

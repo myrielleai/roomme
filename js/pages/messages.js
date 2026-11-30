@@ -48,7 +48,7 @@ const MessagesPage = {
           <div class="messages-sidebar-header">
             <h2>Messages</h2>
             <div class="messages-search">
-              <span class="messages-search-icon">🔍</span>
+              <span class="messages-search-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
               <input type="text" placeholder="Search people" id="msg-search-input" value="${escapeHtml(this.searchQuery)}" oninput="MessagesPage.onSearch(this.value)" />
             </div>
           </div>
@@ -57,7 +57,7 @@ const MessagesPage = {
           </div>
           <div class="messages-list">${this.renderList(this.filtered(this.searchQuery))}</div>
         </div>
-        <div class="messages-chat">${activeConv ? this.renderChat(activeConv, user) : '<div class="empty-state" style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center"><div class="empty-state-icon">💬</div><h3>No chat open</h3><p>Pick a conversation, or message a landlord from any room page.</p></div>'}</div>
+        <div class="messages-chat">${activeConv ? this.renderChat(activeConv, user) : '<div class="empty-state" style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center"><h3>No chat open</h3><p>Pick a conversation, or message a landlord from any room page.</p></div>'}</div>
       </div>`;
   },
 
@@ -101,16 +101,16 @@ const MessagesPage = {
     return `
       <div class="messages-chat-header"><div class="messages-chat-header-user">${this.avatarHtml(other, 0, 36)}<div><div style="font-weight:600;font-size:var(--font-sm)">${other ? escapeHtml(other.fullName) : 'Unknown'}</div><div style="font-size:var(--font-xs);color:${online ? 'var(--accent-primary)' : 'var(--text-muted)'}" id="chat-status" data-user="${otherId}">${role} • ${online ? 'Online' : 'Offline'}</div></div></div></div>
       <div class="messages-chat-body" id="chat-body">
-        ${messages.length ? messages.map(m => this.renderBubble(m, user)).join('') : '<div id="chat-empty" style="margin:auto;color:var(--text-muted);font-size:var(--font-sm)">Say hi 👋</div>'}
+        ${messages.length ? messages.map(m => this.renderBubble(m, user)).join('') : '<div id="chat-empty" style="margin:auto;color:var(--text-muted);font-size:var(--font-sm)">No messages yet. Say hello.</div>'}
       </div>
       <div class="typing-indicator hidden" id="typing-indicator"><span></span><span></span><span></span></div>
       <div class="messages-chat-input">
-        <button class="btn btn-ghost btn-icon" onclick="document.getElementById('msg-attach').click()" title="Attach a file">📎</button>
+        <button class="btn btn-ghost btn-icon" onclick="document.getElementById('msg-attach').click()" title="Attach a file" aria-label="Attach a file"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 11-8.6 8.6a5 5 0 0 1-7-7l8.5-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L15.5 7"/></svg></button>
         <input type="file" id="msg-attach" style="display:none" onchange="MessagesPage.handleAttachment(this)"/>
         <input type="text" placeholder="Type a message..." id="chat-input" maxlength="4000" autocomplete="off"
           onkeydown="if(event.key==='Enter'){event.preventDefault();MessagesPage.sendMessage()}"
           oninput="MessagesPage.onInputTyping()" />
-        <button class="btn btn-primary btn-icon" id="chat-send" onclick="MessagesPage.sendMessage()">➤</button>
+        <button class="btn btn-primary btn-icon" id="chat-send" onclick="MessagesPage.sendMessage()" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       </div>`;
   },
 
@@ -158,6 +158,8 @@ const MessagesPage = {
         const empty = document.getElementById('chat-empty');
         if (empty) empty.remove();
         body.insertAdjacentHTML('beforeend', this.renderBubble(msg, user));
+        const added = body.lastElementChild;
+        if (added) added.classList.add('is-new');
         this.scrollToBottom();
       }
     }

@@ -100,7 +100,6 @@ const PropertiesListPage = {
         <div class="photo" style="${photo ? `background-image:url('${escapeHtml(photo)}')` : ''}">
           <div class="tags">
             ${isFull ? '<span class="tag full">Full</span>' : ''}
-            ${p.verified ? '<span class="tag verified">Verified</span>' : ''}
             ${hasApplied ? '<span class="tag">Applied</span>' : ''}
           </div>
           <button class="fav ${isFav ? 'on' : ''}" aria-label="${isFav ? 'Remove from saved' : 'Save room'}"
@@ -108,7 +107,7 @@ const PropertiesListPage = {
         </div>
         <div class="body">
           <div class="row1">
-            <div class="title">${escapeHtml(p.title)}</div>
+            <div class="title">${escapeHtml(p.title)}${p.verified ? Geo.checkIcon : ''}</div>
             <div class="price">₱${p.price.toLocaleString()}<small>/mo</small></div>
           </div>
           <div class="area">${escapeHtml(area)}</div>
@@ -126,6 +125,7 @@ const PropertiesListPage = {
     FavoritesPage.toggle(id);
     const on = FavoritesPage.isFavorite(id);
     btn.classList.toggle('on', on);
+    btn.classList.remove('pop'); void btn.offsetWidth; if (on) btn.classList.add('pop');
     btn.setAttribute('aria-label', on ? 'Remove from saved' : 'Save room');
   },
 

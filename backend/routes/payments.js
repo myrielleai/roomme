@@ -45,6 +45,10 @@ router.post('/', requireAuth, upload.single('proof'), (req, res) => {
   const { propertyId, amount, month, dueDate, method, receiptNo } = req.body;
   const property = db.prepare('SELECT * FROM properties WHERE id = ?').get(propertyId);
   if (!property) return res.status(404).json({ error: 'Property not found' });
+  const renting = db.prepare("SELECT id FROM applications WHERE tenantId = ? AND propertyId = ? AND status = 'Approved'").get(req.user.id, propertyId);
+  if (!renting) return res.status(403).json({ error: 'You can only pay for a room you rent' });
+  if (!(Number(amount) > 0)) return res.status(400).json({ error: 'Enter an amount' });
+  if (!month) return res.status(400).json({ error: 'Say which month this payment is for' });
 
   const proofUrl = req.file ? `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}` : null;
   const id = 'pay_' + uuid();
@@ -57,11 +61,8 @@ router.post('/', requireAuth, upload.single('proof'), (req, res) => {
 
   // Notify landlord and admin
   const notifMsg = `${req.user.fullName} submitted payment of ₱${Number(amount).toLocaleString()} for ${month}.`;
-  [property.landlordId, 'u5'].forEach(uid => {
-    createNotification({ userId: uid, email: uid !== 'u5', type: 'payment', icon: '💳', iconBg: 'rgba(99,102,241,0.1)',
-      title: 'Payment Submitted',
-      message: notifMsg, link: '/payments' });
-  });
+  createNotification({ userId: property.landlordId, type: 'payment', icon: '💳', iconBg: 'rgba(99,102,241,0.1)',
+    title: 'Payment submitted', message: notifMsg, link: '/payments' });
 
   res.status(201).json({ success: true, id, proofUrl });
 });
@@ -72,6 +73,8 @@ router.put('/:id/submit', requireAuth, upload.single('proof'), (req, res) => {
   const pay = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
   if (!pay) return res.status(404).json({ error: 'Not found' });
   if (pay.tenantId !== req.user.id) return res.status(403).json({ error: 'Forbidden' });
+  if (pay.status === 'Paid') return res.status(409).json({ error: 'This payment is already marked paid' });
+  if (!req.file && !pay.proofUrl) return res.status(400).json({ error: 'Attach a screenshot or receipt' });
 
   const proofUrl = req.file ? `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}` : pay.proofUrl;
   const method = req.body.method || pay.method;
@@ -82,20 +85,22 @@ router.put('/:id/submit', requireAuth, upload.single('proof'), (req, res) => {
 
   const property = db.prepare('SELECT * FROM properties WHERE id = ?').get(pay.propertyId);
   const notifMsg = `${req.user.fullName} submitted proof for ₱${pay.amount.toLocaleString()} (${pay.month}).`;
-  [pay.landlordId, 'u5'].forEach(uid => {
-    createNotification({ userId: uid, email: uid !== 'u5', type: 'payment', icon: '💳', iconBg: 'rgba(99,102,241,0.1)',
-      title: 'Payment Submitted',
-      message: notifMsg, link: '/payments' });
-  });
+  createNotification({ userId: pay.landlordId, type: 'payment', icon: '💳', iconBg: 'rgba(99,102,241,0.1)',
+    title: 'Payment submitted', message: notifMsg, link: '/payments' });
 
   res.json({ success: true, proofUrl });
 });
 
 // PUT /api/payments/:id/approve — Admin or Landlord
+function canReview(user, pay) {
+  return user.role === 'admin' || (user.role === 'landlord' && pay.landlordId === user.id);
+}
+
 router.put('/:id/approve', requireAuth, (req, res) => {
-  if (!['admin', 'landlord'].includes(req.user.role)) return res.status(403).json({ error: 'Forbidden' });
   const pay = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
   if (!pay) return res.status(404).json({ error: 'Not found' });
+  if (!canReview(req.user, pay)) return res.status(403).json({ error: 'Only this room\'s landlord can confirm this payment' });
+  if (pay.status === 'Paid') return res.json({ success: true });
 
   const now = new Date().toISOString();
   db.prepare('UPDATE payments SET status = ?, paidDate = ?, receiptNo = COALESCE(receiptNo, ?) WHERE id = ?')
@@ -110,9 +115,10 @@ router.put('/:id/approve', requireAuth, (req, res) => {
 
 // PUT /api/payments/:id/reject — Admin or Landlord
 router.put('/:id/reject', requireAuth, (req, res) => {
-  if (!['admin', 'landlord'].includes(req.user.role)) return res.status(403).json({ error: 'Forbidden' });
   const pay = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
   if (!pay) return res.status(404).json({ error: 'Not found' });
+  if (!canReview(req.user, pay)) return res.status(403).json({ error: 'Only this room\'s landlord can review this payment' });
+  if (pay.status === 'Paid') return res.status(409).json({ error: 'This payment is already confirmed' });
 
   db.prepare('UPDATE payments SET status = ? WHERE id = ?').run('Rejected', req.params.id);
 

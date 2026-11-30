@@ -20,6 +20,7 @@ const Auth = {
       API.setToken(data.token);
       this._currentUser = data.user;
       localStorage.setItem('roomme_user_data', JSON.stringify(data.user));
+      API.dirty = true;
       Realtime.connect();
       return { success: true, user: data.user };
     } catch (e) {
@@ -44,6 +45,7 @@ const Auth = {
       API.setToken(data.token);
       this._currentUser = data.user;
       localStorage.setItem('roomme_user_data', JSON.stringify(data.user));
+      API.dirty = true;
       Realtime.connect();
       return { success: true, user: data.user };
     } catch (e) {
@@ -52,6 +54,7 @@ const Auth = {
   },
 
   logout() {
+    API.dirty = true;
     Realtime.disconnect();
     API.clearToken();
     this._currentUser = null;

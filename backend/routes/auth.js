@@ -48,6 +48,8 @@ router.post('/register', async (req, res) => {
     return res.status(400).json({ error: 'Missing required fields' });
   }
   if (!['tenant', 'landlord'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
+  if (String(password).length < 8) return res.status(400).json({ error: 'Use a password with at least 8 characters' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email))) return res.status(400).json({ error: 'Enter a valid email address' });
   const existing = db.prepare('SELECT id, emailVerified FROM users WHERE email = ?').get(email);
   if (existing && existing.emailVerified) return res.status(409).json({ error: 'Email already registered' });
   // An unverified sign-up (e.g. the code email failed) can simply register again
@@ -129,7 +131,8 @@ router.post('/forgot-password', async (req, res) => {
   const { email } = req.body;
   if (!email) return res.status(400).json({ error: 'Email required' });
   const user = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
-  if (!user) return res.status(404).json({ error: 'User not found' });
+  // Same answer whether or not the account exists, so emails can't be probed
+  if (!user) return res.json({ success: true, message: 'If that email has an account, a reset code is on its way.' });
 
   const otp = newOtp();
   otpReset(email);
@@ -152,6 +155,7 @@ router.post('/reset-password', (req, res) => {
   otpReset(email);
   if (new Date(user.otpExpiry) < new Date()) return res.status(400).json({ error: 'OTP expired' });
 
+  if (String(newPassword).length < 8) return res.status(400).json({ error: 'Use a password with at least 8 characters' });
   const passwordHash = bcrypt.hashSync(newPassword, 10);
   db.prepare('UPDATE users SET passwordHash = ?, otp = NULL, otpExpiry = NULL WHERE id = ?').run(passwordHash, user.id);
 

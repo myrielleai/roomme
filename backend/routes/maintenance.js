@@ -34,6 +34,9 @@ router.get('/', requireAuth, (req, res) => {
 router.post('/', requireAuth, upload.array('photos', 4), (req, res) => {
   if (req.user.role !== 'tenant') return res.status(403).json({ error: 'Only tenants can submit requests' });
   const { propertyId, category, title, description, priority } = req.body;
+  if (!title || !propertyId) return res.status(400).json({ error: 'Add a short title for the problem' });
+  const renting = db.prepare("SELECT id FROM applications WHERE tenantId = ? AND propertyId = ? AND status = 'Approved'").get(req.user.id, propertyId);
+  if (!renting) return res.status(403).json({ error: 'You can only report problems for a room you rent' });
   const photoUrls = (req.files || []).map(f => `data:${f.mimetype};base64,${f.buffer.toString('base64')}`);
   const id = 'maint_' + uuid();
   const now = new Date().toISOString();
@@ -57,7 +60,11 @@ router.post('/', requireAuth, upload.array('photos', 4), (req, res) => {
 router.put('/:id', requireAuth, (req, res) => {
   const req_item = db.prepare('SELECT * FROM maintenance WHERE id = ?').get(req.params.id);
   if (!req_item) return res.status(404).json({ error: 'Not found' });
+  const prop = db.prepare('SELECT landlordId FROM properties WHERE id = ?').get(req_item.propertyId);
+  const isLandlord = prop && prop.landlordId === req.user.id;
+  if (req.user.role !== 'admin' && !isLandlord) return res.status(403).json({ error: "Only this room's landlord can update the request" });
   const { status, note } = req.body;
+  if (status && !['Pending', 'In Progress', 'Completed'].includes(status)) return res.status(400).json({ error: 'Unknown status' });
   const now = new Date().toISOString();
 
   const timeline = JSON.parse(req_item.timeline || '[]');
@@ -84,6 +91,10 @@ router.put('/:id', requireAuth, (req, res) => {
 router.put('/:id/photos', requireAuth, upload.array('photos', 4), (req, res) => {
   const item = db.prepare('SELECT * FROM maintenance WHERE id = ?').get(req.params.id);
   if (!item) return res.status(404).json({ error: 'Not found' });
+  const prop = db.prepare('SELECT landlordId FROM properties WHERE id = ?').get(item.propertyId);
+  if (req.user.role !== 'admin' && item.tenantId !== req.user.id && !(prop && prop.landlordId === req.user.id)) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
 
   const existing = JSON.parse(item.photos || '[]');
   const newPhotos = (req.files || []).map(f => `data:${f.mimetype};base64,${f.buffer.toString('base64')}`);

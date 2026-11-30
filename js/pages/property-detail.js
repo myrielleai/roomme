@@ -55,7 +55,7 @@ const PropertyDetailPage = {
           <h1>${escapeHtml(p.title)}</h1>
           <div class="sub">
             <span>${escapeHtml(user ? p.address : p.location)}</span>
-            ${p.verified ? '<span class="badge badge-primary">Verified</span>' : '<span class="badge badge-amber">Not yet verified</span>'}
+            ${p.verified ? `<span style="display:inline-flex;align-items:center;gap:2px;color:var(--pine);font-weight:600">${Geo.checkIcon}Verified listing</span>` : ''}
             ${p.genderPreference !== 'Any' ? `<span class="badge badge-secondary">${escapeHtml(p.genderPreference)} only</span>` : ''}
           </div>
         </div>
@@ -95,7 +95,7 @@ const PropertyDetailPage = {
             <section class="d-section">
               <h2>What's included</h2>
               <ul class="amenity-list">
-                ${p.amenities.map(a => `<li><span aria-hidden="true">${this.getAmenityIcon(a)}</span>${escapeHtml(a)}</li>`).join('')}
+                ${p.amenities.map(a => `<li><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>${escapeHtml(a)}</li>`).join('')}
               </ul>
             </section>` : ''}
 
@@ -127,7 +127,7 @@ const PropertyDetailPage = {
               <div class="host">
                 <div class="av" style="${landlord.photo ? `background-image:url('${escapeHtml(API.fileUrl(landlord.photo))}');font-size:0` : ''}">${landlord.photo ? '' : escapeHtml(landlord.avatar)}</div>
                 <div>
-                  <div class="nm">${escapeHtml(landlord.fullName)}${landlord.verificationBadge ? ' <span class="badge badge-primary" style="font-size:0.72rem">ID verified</span>' : ''}</div>
+                  <div class="nm">${escapeHtml(landlord.fullName)}${landlord.verificationBadge ? Geo.checkIcon.replace('Verified listing', 'ID verified') : ''}</div>
                   <div class="meta">Landlord with ${listings} listing${listings === 1 ? '' : 's'}</div>
                 </div>
               </div>` : ''}

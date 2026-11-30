@@ -18,6 +18,18 @@ module.exports = function requireAuth(req, res, next) {
   }
 };
 
+// Attaches req.user when a valid token is sent, but never blocks (for public pages)
+module.exports.optionalAuth = function optionalAuth(req, res, next) {
+  const header = req.headers.authorization;
+  if (header && header.startsWith('Bearer ')) {
+    try {
+      const payload = jwt.verify(header.split(' ')[1], process.env.JWT_SECRET);
+      req.user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.id) || null;
+    } catch (e) { /* treat as a guest */ }
+  }
+  next();
+};
+
 module.exports.requireRole = (role) => (req, res, next) => {
   if (req.user && req.user.role === role) return next();
   return res.status(403).json({ error: 'Forbidden' });

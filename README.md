@@ -38,7 +38,7 @@ Demo logins (password `password123` unless noted):
 |---|---|
 | Student | maria.santos@university.edu |
 | Landlord | angela.cruz@email.com |
-| Admin | admin@roomme.com (password `admin123`) |
+| Admin | admin@roomme.com (password `admin123` locally only. In production it's random and printed once in the server log, or set `ADMIN_PASSWORD`) |
 
 ## Deploy (free): Vercel + Render + Turso
 
@@ -63,6 +63,7 @@ Demo logins (password `password123` unless noted):
 **3. Vercel (website)**
 1. **Add New → Project** and import this repo. `vercel.json` already sets the build.
 2. Under **Environment Variables**, add `ROOMME_API_URL` = your Render URL (e.g. `https://roomme-api.onrender.com`, no trailing slash).
+   Optional: add `CARTO_BASEMAP_KEY` (free from carto.com/basemaps/apikey) for the cleaner CARTO map style. Without it, maps use OpenStreetMap tiles.
 3. Deploy. If the Vercel URL differs from what you put in Render, update `CORS_ORIGINS` and `APP_URL` in Render (it redeploys by itself).
 
 Notes:
@@ -83,13 +84,16 @@ Everything is optional. Without an email provider, OTP codes show on screen and 
 | `JWT_SECRET` | Required in production (Render generates one for you) |
 | `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | Use Turso instead of a local SQLite file |
 | `CORS_ORIGINS` | Comma-separated websites allowed to call the API (your Vercel URL) |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Creates your real admin account on startup |
+| `DEMO_LOGINS` | `false` hides the one-click demo buttons on the login page |
+| `SEED_DEMO_DATA` | `false` starts with an empty database (no sample rooms or users) |
 | `GEOCODER_USER_AGENT` | Identifies the app to OpenStreetMap's geocoder (put your email in it) |
 
 ## Free services used
 
 | Feature | Service | Limits |
 |---|---|---|
-| Map tiles | CARTO dark basemap on OpenStreetMap data | Free for light/non-commercial use, attribution required (already shown on the map) |
+| Map tiles | OpenStreetMap tiles, or CARTO Voyager with a free key (`CARTO_BASEMAP_KEY`) | OSM: light use only, attribution shown. CARTO: free up to 5M tiles/month |
 | Address lookup | Nominatim (OpenStreetMap) | Max 1 request/second. The backend queues requests and saves results so each address is looked up once |
 | Walking routes | routing.openstreetmap.de (FOSSGIS OSRM) | Fair use. Falls back to an estimate if it's unavailable |
 | Real-time | Socket.io (self-hosted library) | None |

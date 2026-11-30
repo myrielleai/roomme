@@ -22,6 +22,16 @@ const PORT = process.env.PORT || 3000;
 const allowedOrigins = (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
 const corsOrigin = allowedOrigins.length ? allowedOrigins : '*';
 app.use(cors({ origin: corsOrigin }));
+app.set('trust proxy', 1); // Render sits behind a proxy; needed for per-visitor rate limits
+
+// Slow down password guessing and email spam on the sign-in endpoints
+const rateLimit = require('express-rate-limit');
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false,
+  message: { error: 'Too many attempts. Please wait 15 minutes and try again.' },
+});
+['/api/auth/login', '/api/auth/register', '/api/auth/resend-otp', '/api/auth/forgot-password', '/api/auth/reset-password', '/api/auth/verify-email']
+  .forEach(p => app.use(p, authLimiter));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -34,6 +44,11 @@ app.use(express.static(path.join(__dirname, '..')));
 
 // Health check (Render uses it; also handy for uptime pings)
 app.get('/api/health', (req, res) => res.json({ ok: true }));
+
+// Public settings the website needs before anyone logs in
+app.get('/api/config', (req, res) => res.json({
+  demoLogins: process.env.DEMO_LOGINS !== 'false', // one-click student/landlord demo buttons
+}));
 
 // ─── API Routes ────────────────────────────────────────────────────────────
 app.use('/api/auth',          require('./routes/auth'));

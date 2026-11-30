@@ -27,7 +27,15 @@ router.get('/me', requireAuth, (req, res) => {
 
 // PUT /api/users/me
 router.put('/me', requireAuth, (req, res) => {
-  const { fullName, email, phone, university, yearLevel, lifestyle } = req.body;
+  const { fullName, phone, university, yearLevel, lifestyle } = req.body;
+  // Changing the login email needs a re-verification flow that doesn't exist yet
+  if (req.body.email && req.body.email.trim().toLowerCase() !== String(req.user.email).toLowerCase()) {
+    return res.status(400).json({ error: "Email can't be changed yet. Contact support if you need to." });
+  }
+  const email = null;
+  if (typeof req.body.payoutInfo === 'string' && req.user.role === 'landlord') {
+    db.prepare('UPDATE users SET payoutInfo = ? WHERE id = ?').run(req.body.payoutInfo.trim().slice(0, 300), req.user.id);
+  }
   const avatar = fullName ? fullName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) : req.user.avatar;
   db.prepare(`UPDATE users SET fullName=COALESCE(?,fullName), email=COALESCE(?,email), phone=COALESCE(?,phone),
     university=COALESCE(?,university), yearLevel=COALESCE(?,yearLevel), lifestyle=COALESCE(?,lifestyle), avatar=? WHERE id=?`)
@@ -69,10 +77,23 @@ router.get('/:id/documents', requireAuth, (req, res) => {
   res.json(docs);
 });
 
-// GET /api/users — All authenticated users can see the user list
+// Fields anyone logged in may see about another person
+function publicProfile(u) {
+  const s = sanitizeUser(u);
+  const pub = {
+    id: s.id, fullName: s.fullName, avatar: s.avatar, photo: s.photo, role: s.role,
+    university: s.university, yearLevel: s.yearLevel, verificationBadge: s.verificationBadge,
+    verified: s.verified, createdAt: s.createdAt,
+  };
+  if (s.role === 'tenant') pub.lifestyle = s.lifestyle;          // needed for roommate matching
+  if (s.role === 'landlord') pub.payoutInfo = s.payoutInfo || ''; // how tenants pay this landlord
+  return pub;
+}
+
+// GET /api/users — admins get full records; everyone else gets public profiles only
 router.get('/', requireAuth, (req, res) => {
-  const users = db.prepare('SELECT * FROM users').all().map(sanitizeUser);
-  res.json(users);
+  const rows = db.prepare('SELECT * FROM users').all();
+  res.json(req.user.role === 'admin' ? rows.map(sanitizeUser) : rows.map(u => u.id === req.user.id ? sanitizeUser(u) : publicProfile(u)));
 });
 
 // PUT /api/users/:id/verify — Admin only
@@ -100,17 +121,17 @@ router.put('/:id/change-password', requireAuth, (req, res) => {
   const { currentPassword, newPassword } = req.body;
   const bcrypt = require('bcryptjs');
   const user = db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
-  if (!bcrypt.compareSync(currentPassword, user.passwordHash)) {
+  if (!currentPassword || !bcrypt.compareSync(currentPassword, user.passwordHash)) {
     return res.status(400).json({ error: 'Current password is incorrect' });
   }
-  if (newPassword.length < 6) return res.status(400).json({ error: 'Password too short' });
+  if (!newPassword || newPassword.length < 8) return res.status(400).json({ error: 'Use at least 8 characters' });
   db.prepare('UPDATE users SET passwordHash=? WHERE id=?').run(bcrypt.hashSync(newPassword, 10), req.params.id);
   res.json({ success: true });
 });
 
 // GET /api/users/roommates — tenant matching pool
 router.get('/roommates', requireAuth, (req, res) => {
-  const tenants = db.prepare(`SELECT * FROM users WHERE role='tenant' AND id != ?`).all(req.user.id).map(sanitizeUser);
+  const tenants = db.prepare(`SELECT * FROM users WHERE role='tenant' AND id != ?`).all(req.user.id).map(publicProfile);
   res.json(tenants);
 });
 

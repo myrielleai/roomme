@@ -21,6 +21,7 @@ router.get('/', requireAuth, (req, res) => {
 // POST /api/favorites/toggle
 router.post('/toggle', requireAuth, (req, res) => {
   const { propertyId } = req.body;
+  if (!propertyId || !db.prepare('SELECT id FROM properties WHERE id = ?').get(propertyId)) return res.status(404).json({ error: 'Room not found' });
   const existing = db.prepare('SELECT id FROM favorites WHERE userId = ? AND propertyId = ?').get(req.user.id, propertyId);
   if (existing) {
     db.prepare('DELETE FROM favorites WHERE userId = ? AND propertyId = ?').run(req.user.id, propertyId);

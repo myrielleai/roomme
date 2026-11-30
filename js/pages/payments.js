@@ -199,93 +199,55 @@ const PaymentsPage = {
   payNow(paymentId) {
     const payment = PAYMENTS_DATA.find(p => p.id === paymentId);
     if (!payment) return;
-
-    // Per-method fake account details
-    const methodDetails = {
-      'GCash':           { name: 'RoomMe Payments', number: '09171234567', label: 'GCash Number' },
-      'PayMaya':         { name: 'RoomMe Payments', number: '09281234567', label: 'PayMaya Number' },
-      'Bank Transfer':   { name: 'RoomMe Property Inc.', number: '1234-5678-90', label: 'Account Number (BPI)' },
-      'Manual Transfer': { name: 'RoomMe Agent', number: 'Contact landlord', label: 'Instructions' },
-    };
-
-    Modal.show('Pay Rent', `
+    // RoomMe doesn't hold money: tenants pay the landlord directly, then upload proof.
+    const landlord = USERS_DATA.find(u => u.id === payment.landlordId);
+    const first = landlord ? escapeHtml(landlord.fullName.split(' ')[0]) : 'your landlord';
+    const payout = landlord && landlord.payoutInfo ? escapeHtml(landlord.payoutInfo) : '';
+    Modal.show('Pay rent', `
       <div style="text-align:center;margin-bottom:var(--space-6)">
-        <div style="font-size:var(--font-3xl);font-weight:800;color:var(--accent-primary)">₱${payment.amount.toLocaleString()}</div>
-        <div style="font-size:var(--font-sm);color:var(--text-muted)">${payment.month}</div>
+        <div style="font-size:var(--font-3xl);font-weight:800">₱${payment.amount.toLocaleString()}</div>
+        <div style="font-size:var(--font-sm);color:var(--text-muted)">${escapeHtml(payment.month)}</div>
       </div>
       <form onsubmit="PaymentsPage.processPayment(event, '${paymentId}')" style="display:flex;flex-direction:column;gap:var(--space-4)">
+        <div style="border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--sand)">
+          <div style="font-weight:700;margin-bottom:4px">Send it to ${first}</div>
+          ${payout
+            ? `<div style="white-space:pre-wrap;font-size:0.95rem">${payout}</div>`
+            : `<div style="font-size:0.93rem;color:var(--ink-2)">${first} hasn't added payment details yet. Ask for their GCash, Maya or bank details in Messages before paying.</div>
+               <button type="button" class="btn btn-secondary btn-sm" style="margin-top:10px" onclick="Modal.close(); MessagesPage.startConversation('${payment.landlordId}')">Message ${first}</button>`}
+          <div style="font-size:0.82rem;color:var(--muted);margin-top:8px">Only pay details you got from your landlord on RoomMe. Never send money to an account someone else gives you.</div>
+        </div>
         <div class="form-group">
-          <label class="form-label">Payment Method</label>
-          <select class="form-select" id="pay-method" required onchange="PaymentsPage.onMethodChange(this.value, ${payment.amount})">
-            <option value="">Select method</option>
+          <label class="form-label" for="pay-method">How did you pay?</label>
+          <select class="form-select" id="pay-method" required onchange="PaymentsPage.onMethodChange(this.value)">
+            <option value="">Choose one</option>
             <option>GCash</option>
-            <option>PayMaya</option>
+            <option>Maya</option>
             <option>Bank Transfer</option>
-            <option>Manual Transfer</option>
+            <option>Cash</option>
           </select>
         </div>
-
-        <!-- QR Code Section -->
-        <div id="qr-section" style="display:none;text-align:center;animation:fadeIn 0.3s ease">
-          <div style="background:white;border-radius:var(--radius-lg);padding:var(--space-4);display:inline-block;margin-bottom:var(--space-2)">
-            <img id="qr-image" src="" width="180" height="180" alt="Payment QR Code" style="display:block" />
-          </div>
-          <div id="qr-details" style="font-size:var(--font-sm);color:var(--text-secondary);margin-top:var(--space-2)"></div>
-          <div style="font-size:var(--font-xs);color:var(--text-muted);margin-top:var(--space-1)">Scan the QR code using your app, then upload the screenshot below as proof.</div>
-        </div>
-
         <div class="form-group" id="proof-upload-group" style="display:none">
-          <label class="form-label">Upload Payment Proof <span style="color:var(--accent-coral)">*</span></label>
+          <label class="form-label">Receipt or screenshot <span style="color:var(--accent-coral)">*</span></label>
           <div class="upload-zone" onclick="document.getElementById('pay-proof-file').click()" style="cursor:pointer">
             <input type="file" id="pay-proof-file" accept="image/*,.pdf" style="display:none" onchange="PaymentsPage.handleProofUpload(this)" />
-            📸 Upload screenshot or receipt<br>
+            Upload a screenshot of the transfer, or a photo of the receipt for cash<br>
             <span id="proof-file-name" style="color:var(--accent-primary);font-size:var(--font-xs);margin-top:4px;display:block"></span>
-            <button type="button" class="btn btn-secondary btn-sm" style="margin-top:0.5rem" onclick="event.stopPropagation();document.getElementById('pay-proof-file').click()">Choose File</button>
+            <button type="button" class="btn btn-secondary btn-sm" style="margin-top:0.5rem" onclick="event.stopPropagation();document.getElementById('pay-proof-file').click()">Choose file</button>
           </div>
           <div id="proof-preview" style="margin-top:var(--space-3);display:none">
-            <img id="proof-preview-img" src="" style="max-width:100%;max-height:150px;border-radius:var(--radius-md);border:1px solid var(--border-color)" />
+            <img id="proof-preview-img" src="" alt="Receipt preview" style="max-width:100%;max-height:150px;border-radius:var(--radius-md);border:1px solid var(--border-color)" />
           </div>
         </div>
-
-        <div style="padding:0.75rem;background:rgba(31,92,75,0.05);border:1px solid rgba(31,92,75,0.1);border-radius:var(--radius-md);font-size:var(--font-sm);color:var(--text-secondary)">
-          🔒 After upload, an admin will verify your payment. Status will update to <strong>Paid</strong> once approved.
-        </div>
-        <button type="submit" class="btn btn-primary btn-lg w-full">Submit Payment</button>
+        <p style="font-size:var(--font-sm);color:var(--text-secondary)">${first} checks your receipt and marks the payment as paid. You'll get a notification when they do.</p>
+        <button type="submit" class="btn btn-primary btn-lg w-full">Send receipt</button>
       </form>
     `);
   },
-
-  onMethodChange(method, amount) {
-    const qrSection = document.getElementById('qr-section');
+  onMethodChange(method) {
     const proofGroup = document.getElementById('proof-upload-group');
-    const qrImage = document.getElementById('qr-image');
-    const qrDetails = document.getElementById('qr-details');
-
-    if (!method) {
-      if (qrSection) qrSection.style.display = 'none';
-      if (proofGroup) proofGroup.style.display = 'none';
-      return;
-    }
-
-    const methodDetails = {
-      'GCash':           { name: 'RoomMe Payments', number: '09171234567', label: 'GCash Number' },
-      'PayMaya':         { name: 'RoomMe Payments', number: '09281234567', label: 'Maya Number' },
-      'Bank Transfer':   { name: 'RoomMe Property Inc.', number: '1234-5678-90', label: 'Account No. (BPI)' },
-      'Manual Transfer': { name: 'RoomMe Agent', number: 'See landlord', label: 'Instruction' },
-    };
-    const info = methodDetails[method] || { name: 'RoomMe', number: 'N/A', label: 'Reference' };
-    const qrPayload = encodeURIComponent(`${method} | To: ${info.name} | ${info.label}: ${info.number} | Amount: PHP ${amount}`);
-
-    if (qrImage) qrImage.src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${qrPayload}&color=000000&bgcolor=ffffff&margin=10`;
-    if (qrDetails) qrDetails.innerHTML = `
-      <strong>${method}</strong><br>
-      ${info.label}: <strong>${info.number}</strong><br>
-      Pay to: <strong>${info.name}</strong>
-    `;
-    if (qrSection) qrSection.style.display = 'block';
-    if (proofGroup) proofGroup.style.display = '';
+    if (proofGroup) proofGroup.style.display = method ? '' : 'none';
   },
-
   handleProofUpload(input) {
     const file = input.files[0];
     if (!file) return;

@@ -18,11 +18,21 @@
   --sand-deep: #EFE9DE;
   --ink: #1C2620;
   --ink-2: #48524C;
-  --muted: #747B76;
-  --line: #E6E0D5;
+  --muted: #626A65;   /* 5.6:1 on white (was 4.5:1) */
+  --line: #E3DCCF;
   --pine: #1F5C4B;
   --pine-dark: #164537;
   --pine-tint: #E7F0EC;
+
+  /* Radius scale. Rule: a nested box's radius = its parent's radius − the gap between them */
+  --r-xl: 20px;   /* panels, cards that hold other cards */
+  --r-lg: 14px;   /* cards, inputs in panels */
+  --r-md: 10px;   /* buttons, inputs */
+  --r-sm: 6px;    /* chips inside cards, thumbnails inside rows */
+
+  /* Spacing rhythm for sections */
+  --gap-section: clamp(72px, 9vw, 120px);
+  --gap-block: 28px;
   --mango: #F3A712;
   --mango-soft: #FFF3DA;
   --rose: #C8433A;
