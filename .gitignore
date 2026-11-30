@@ -2,7 +2,9 @@ node_modules/
 backend/node_modules/
 backend/.env
 backend/roomme.db
+backend/roomme.db-*
+backend/roomme-replica.db*
+uploads/
+dist/
 .DS_Store
 *.log
-uploads/
-backend/roomme.db-*

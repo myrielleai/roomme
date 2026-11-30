@@ -8,7 +8,7 @@ const Geo = {
   load() {
     if (this.universities.length) return Promise.resolve(this.universities);
     if (!this._loading) {
-      this._loading = fetch('/api/geo/universities')
+      this._loading = fetch(API_BASE + '/geo/universities')
         .then(r => r.json())
         .then(list => { this.universities = Array.isArray(list) ? list : []; return this.universities; })
         .catch(() => []);

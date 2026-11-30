@@ -1,7 +1,14 @@
 // API Client — wraps all fetch() calls to the backend
-window.API_BASE = '/api';
+window.API_ORIGIN = (window.ROOMME_API_URL || '').replace(/\/$/, '');
+window.API_BASE = window.API_ORIGIN + '/api';
 
 const API = {
+  // Files saved by the backend (/uploads/...) live on the backend's domain
+  fileUrl(url) {
+    if (!url || /^(https?:|data:|blob:)/.test(url)) return url;
+    return (window.API_ORIGIN || window.location.origin) + url;
+  },
+
   getToken: () => localStorage.getItem('roomme_token'),
   setToken: (t) => localStorage.setItem('roomme_token', t),
   clearToken: () => localStorage.removeItem('roomme_token'),

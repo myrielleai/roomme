@@ -82,7 +82,7 @@ const MessagesPage = {
   },
 
   renderBubble(msg, user) {
-    const url = msg.attachmentUrl ? escapeHtml(msg.attachmentUrl) : '';
+    const url = msg.attachmentUrl ? escapeHtml(API.fileUrl(msg.attachmentUrl)) : '';
     const isImage = url && /\.(png|jpe?g|gif|webp)$/i.test(url);
     const attachment = url
       ? (isImage

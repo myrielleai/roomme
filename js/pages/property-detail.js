@@ -7,7 +7,7 @@ const PropertyDetailPage = {
     const landlord = USERS_DATA.find(u => u.id === p.landlordId);
     const user = Auth.getCurrentUser();
     const similar = PROPERTIES_DATA.filter(pr => pr.id !== p.id && pr.location === p.location).slice(0, 3);
-    const photoUrls = (p.photos || []).map(url => url.startsWith('/uploads') ? (window.location.origin + url) : url);
+    const photoUrls = (p.photos || []).map(url => API.fileUrl(url));
     const hasApplied = user && user.role === 'tenant' && APPLICATIONS_DATA.some(a => a.tenantId === user.id && a.propertyId === p.id);
     // Store photos on window so gallery functions can access them
     window.__galleryPhotos = photoUrls;

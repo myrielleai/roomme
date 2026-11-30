@@ -1,15 +1,33 @@
-// Database — uses Node.js 22.5+ built-in sqlite (node:sqlite)
-// No native compilation needed! Ships with Node.js.
-const { DatabaseSync } = require('node:sqlite');
+// Database
+//  • With TURSO_DATABASE_URL set: Turso (hosted libSQL/SQLite). We keep an embedded
+//    replica on disk for fast reads; writes go to Turso, so data survives restarts.
+//  • Otherwise: a local SQLite file via Node 22.5+'s built-in node:sqlite.
+// Both expose the same prepare().get/all/run + exec API the routes use.
 const path = require('path');
 const bcrypt = require('bcryptjs');
 
-const dbPath = process.env.DB_PATH || path.join(__dirname, 'roomme.db');
-const db = new DatabaseSync(dbPath);
+let db;
+const usingTurso = !!process.env.TURSO_DATABASE_URL;
 
-// Enable WAL for better performance
-db.exec('PRAGMA journal_mode = WAL;');
-db.exec('PRAGMA foreign_keys = ON;');
+if (usingTurso) {
+  const Database = require('libsql');
+  const replicaPath = process.env.DB_PATH || path.join(__dirname, 'roomme-replica.db');
+  db = new Database(replicaPath, {
+    syncUrl: process.env.TURSO_DATABASE_URL,
+    authToken: process.env.TURSO_AUTH_TOKEN,
+    syncPeriod: 60,        // pull remote changes every minute as a safety net
+    readYourWrites: true,  // a write is visible locally right after it succeeds
+  });
+  db.sync();
+  console.log('🗄️  Using Turso database');
+} else {
+  const { DatabaseSync } = require('node:sqlite');
+  const dbPath = process.env.DB_PATH || path.join(__dirname, 'roomme.db');
+  db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA journal_mode = WAL;');
+  console.log('🗄️  Using local SQLite file');
+}
+try { db.exec('PRAGMA foreign_keys = ON;'); } catch (e) {}
 
 // ─── helpers to make API compatible with how routes use it ──────────────────
 // node:sqlite's prepare().get() returns result directly but all() is not there,
@@ -93,17 +111,14 @@ db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user
 
 // ─── Seed Data ───────────────────────────────────────────────────────────────
 function seed() {
-  console.log('🌱 Checking seed data...');
+  const { n } = db.prepare('SELECT COUNT(*) AS n FROM users').get();
+  if (n > 0 || process.env.SEED_DEMO_DATA === 'false') return; // already has data
+  console.log('🌱 Empty database — adding demo data...');
   const h = (pw) => bcrypt.hashSync(pw, 10);
   const now = new Date().toISOString();
 
-  try {
-    db.exec('ALTER TABLE properties ADD COLUMN certificate TEXT;');
-  } catch (e) {
-    // Column likely already exists
-  }
-
-  db.exec('BEGIN;');
+  // A local transaction makes seeding fast; Turso writes go one by one instead.
+  if (!usingTurso) db.exec('BEGIN;');
   try {
     const iU = db.prepare(`INSERT OR IGNORE INTO users (id,fullName,email,phone,passwordHash,role,avatar,photo,university,yearLevel,lifestyle,verified,emailVerified,verificationBadge,idVerified,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
     iU.run('u1','Maria Santos','maria.santos@university.edu','+63 917 123 4567',h('password123'),'tenant','MS','https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?w=200&h=200&fit=crop&crop=face&q=80','University of the Philippines','3rd Year',JSON.stringify({sleepSchedule:'Early Bird',cleanliness:'Very Tidy',studyHabits:'Library Studier',noiseTolerance:'Quiet',genderPreference:'Female'}),1,1,1,0,'2025-09-15');
@@ -172,10 +187,12 @@ function seed() {
     db.prepare('INSERT OR IGNORE INTO favorites VALUES (?,?,?,?)').run('fav1','u1','p3',now);
     db.prepare('INSERT OR IGNORE INTO favorites VALUES (?,?,?,?)').run('fav2','u1','p6',now);
 
-    db.exec('COMMIT;');
+    require('./seed_more_users')(db);
+    require('./seed_even_more')(db);
+    if (!usingTurso) db.exec('COMMIT;');
     console.log('✅ Database seeded successfully');
   } catch(e) {
-    db.exec('ROLLBACK;');
+    if (!usingTurso) { try { db.exec('ROLLBACK;'); } catch (_) {} }
     console.error('❌ Seed failed:', e.message);
   }
 }
@@ -183,3 +200,4 @@ function seed() {
 seed();
 
 module.exports = db;
+module.exports.usingTurso = usingTurso;

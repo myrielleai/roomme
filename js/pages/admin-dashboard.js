@@ -288,7 +288,7 @@ const AdminDashboard = {
         const isBase64Pdf = url.startsWith('data:application/pdf');
         const isImage = isBase64Image || /\.(jpg|jpeg|png|gif|webp)$/i.test(url);
         const isPdf = isBase64Pdf || /\.pdf$/i.test(url);
-        const fullUrl = url.startsWith('http') || url.startsWith('data:') ? url : window.location.origin + url;
+        const fullUrl = API.fileUrl(url);
         return `
         <div style="margin-bottom: var(--space-4); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: var(--space-3);">
           <div style="font-weight: 600; margin-bottom: var(--space-2); color: var(--accent-primary)">${d.type}</div>

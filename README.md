@@ -40,6 +40,36 @@ Demo logins (password `password123` unless noted):
 | Landlord | angela.cruz@email.com |
 | Admin | admin@roomme.com (password `admin123`) |
 
+## Deploy (free): Vercel + Render + Turso
+
+| Part | Service | What runs there |
+|---|---|---|
+| Website | Vercel | `index.html`, `css/`, `js/` only (built by `scripts/build-frontend.js`) |
+| API + live chat | Render | `backend/` (Express + Socket.io) |
+| Database | Turso | SQLite in the cloud, so data survives restarts |
+
+**1. Turso (database)**
+1. Sign up at turso.tech and create a database (pick a region in Asia, e.g. Singapore, near Render's Singapore region).
+2. Copy its **URL** (`libsql://…`) and create a **token**. You'll paste both into Render.
+
+**2. Render (backend)**
+1. Sign up at render.com with GitHub, then **New → Blueprint** and choose this repo. It reads `render.yaml`.
+2. Fill in the values it asks for:
+   - `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`: from step 1
+   - `CORS_ORIGINS` and `APP_URL`: your Vercel URL (you can enter a guess like `https://roomme.vercel.app` and fix it after step 3)
+   - `RESEND_API_KEY`: optional, leave blank for now
+3. Deploy, then open `https://<your-service>.onrender.com/api/health`. It should show `{"ok":true}`.
+
+**3. Vercel (website)**
+1. **Add New → Project** and import this repo. `vercel.json` already sets the build.
+2. Under **Environment Variables**, add `ROOMME_API_URL` = your Render URL (e.g. `https://roomme-api.onrender.com`, no trailing slash).
+3. Deploy. If the Vercel URL differs from what you put in Render, update `CORS_ORIGINS` and `APP_URL` in Render (it redeploys by itself).
+
+Notes:
+- Render's free plan sleeps after 15 minutes without traffic. The first visit after that takes about a minute while it wakes up.
+- Chat attachments and maintenance photos are still saved on Render's disk, which is wiped on restarts. Moving them to Cloudinary is the next fix.
+- After changing `ROOMME_API_URL`, redeploy on Vercel. The value is baked in at build time.
+
 ## Configuration (`backend/.env`)
 
 Everything is optional. Without an email provider, OTP codes show on screen and emails print to the server console.
@@ -50,7 +80,9 @@ Everything is optional. Without an email provider, OTP codes show on screen and 
 | `EMAIL_FROM` | Sender. Keep `onboarding@resend.dev` until you verify a domain. That test sender only delivers to your own Resend account email |
 | `SHOW_DEMO_OTP` | `true` keeps on-screen OTP codes even with Resend set (useful for a public demo before you verify a domain) |
 | `APP_URL` | Your deployed URL, used for links in emails |
-| `JWT_SECRET` | Set a long random value in production |
+| `JWT_SECRET` | Required in production (Render generates one for you) |
+| `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | Use Turso instead of a local SQLite file |
+| `CORS_ORIGINS` | Comma-separated websites allowed to call the API (your Vercel URL) |
 | `GEOCODER_USER_AGENT` | Identifies the app to OpenStreetMap's geocoder (put your email in it) |
 
 ## Free services used
@@ -65,7 +97,7 @@ Everything is optional. Without an email provider, OTP codes show on screen and 
 
 ## Tech
 
-Vanilla JS single-page frontend · Express · SQLite (`node:sqlite`) · Socket.io · Leaflet · Resend
+Vanilla JS single-page frontend · Express · SQLite (`node:sqlite`) / Turso (`libsql`) · Socket.io · Leaflet · Resend
 
 ## Credits
 

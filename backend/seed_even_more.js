@@ -1,9 +1,7 @@
-const { DatabaseSync } = require('node:sqlite');
-const path = require('path');
+// Extra demo data. Called by database.js when seeding an empty database.
 const bcrypt = require('bcryptjs');
 
-const dbPath = path.join(__dirname, 'roomme.db');
-const db = new DatabaseSync(dbPath);
+module.exports = function seedMore(db) {
 const h = (pw) => bcrypt.hashSync(pw, 10);
 const now = new Date().toISOString().split('T')[0];
 
@@ -32,3 +30,4 @@ const insertProp = db.prepare('INSERT OR IGNORE INTO properties (id,title,addres
 newProps.forEach(p => insertProp.run(...p));
 
 console.log('Done.');
+};

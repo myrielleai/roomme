@@ -132,12 +132,13 @@
     <div id="modal-overlay" class="modal-overlay hidden"></div>
   </div>
 
-  <!-- Libraries: Leaflet maps + Socket.io client (served by our backend) -->
+  <!-- Libraries: Leaflet maps + Socket.io client -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="/socket.io/socket.io.js"></script>
+  <script src="js/vendor/socket.io.min.js"></script>
 
-  <!-- API Client (must be first) -->
+  <!-- Backend location (rewritten on Vercel), then API client -->
+  <script src="js/config.js"></script>
   <script src="js/api.js"></script>
   <script src="js/geo.js"></script>
   <script src="js/realtime.js"></script>

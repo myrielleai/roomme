@@ -224,7 +224,7 @@ const MaintenancePage = {
 
     const photosHtml = (req.photos && req.photos.length > 0)
       ? req.photos.map((url, i) => {
-          const src = url.startsWith('data:') || url.startsWith('http') ? url : window.location.origin + url;
+          const src = API.fileUrl(url);
           return `<img src="${src}" style="width:100%;border-radius:var(--radius-md);margin-bottom:var(--space-3);object-fit:cover;max-height:280px;cursor:pointer;transition:opacity 0.2s" onmouseover="this.style.opacity=0.85" onmouseout="this.style.opacity=1" onclick="window.open('${src}','_blank')" title="Click to open full size" />`;
         }).join('')
       : `<div style="text-align:center;padding:var(--space-6);color:var(--text-muted)">📷 No photos uploaded yet for this request.</div>`;

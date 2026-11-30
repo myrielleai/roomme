@@ -348,7 +348,7 @@ const PaymentsPage = {
       Toast.info('Proof', 'Payment proof has been uploaded but cannot be previewed here.');
       return;
     }
-    const fullUrl = rawUrl.startsWith('http') || rawUrl.startsWith('data:') ? rawUrl : window.location.origin + rawUrl;
+    const fullUrl = API.fileUrl(rawUrl);
     const isImage = rawUrl.startsWith('data:image/') || /\.(jpg|jpeg|png|gif|webp)$/i.test(fullUrl);
     const isPdf = rawUrl.startsWith('data:application/pdf') || /\.pdf$/i.test(fullUrl);
 

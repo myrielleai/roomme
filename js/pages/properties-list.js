@@ -128,7 +128,7 @@ const PropertiesListPage = {
 
     return `
       <div class="property-card animate-fade-in-up stagger-${(i % 6) + 1}" onclick="Router.navigate('/property/${p.id}')">
-        <div class="property-card-image" style="${photo ? `background-image:url('${photo.startsWith('/uploads') ? window.location.origin + photo : photo}');background-size:cover;background-position:center;` : ''}">
+        <div class="property-card-image" style="${photo ? `background-image:url('${API.fileUrl(photo)}');background-size:cover;background-position:center;` : ''}">
           ${!photo ? '<div class="property-card-image-placeholder">🏠</div>' : ''}
           <div class="property-card-badges">
             ${p.verified ? '<span class="badge badge-primary">✓ Verified</span>' : ''}
@@ -238,7 +238,7 @@ const PropertiesListPage = {
     const bounds = [];
 
     properties.filter(p => Geo.hasCoords(p)).forEach(p => {
-      const photo = p.photos && p.photos[0] ? (p.photos[0].startsWith('/uploads') ? window.location.origin + p.photos[0] : p.photos[0]) : '';
+      const photo = p.photos && p.photos[0] ? API.fileUrl(p.photos[0]) : '';
       const d = Geo.distanceInfo(p);
       const popup = `<div class="rm-map-popup-card" onclick="Router.navigate('/property/${p.id}')">
           ${photo ? `<div class="img" style="background-image:url('${escapeHtml(photo)}')"></div>` : ''}

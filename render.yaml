@@ -1,0 +1,34 @@
+# Render Blueprint — creates the RoomMe API (backend + real-time chat).
+# In Render: New → Blueprint → pick this repo. It will ask for the values marked sync: false.
+services:
+  - type: web
+    name: roomme-api
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: RoomMe <onboarding@resend.dev>
+      - key: SHOW_DEMO_OTP
+        value: "true"
+      - key: GEOCODER_USER_AGENT
+        value: RoomMe/1.0 (portfolio project)

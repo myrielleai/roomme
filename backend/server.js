@@ -1,5 +1,11 @@
 require('dotenv').config();
-process.env.JWT_SECRET = process.env.JWT_SECRET || 'roomme_fallback_secret_key_12345';
+if (!process.env.JWT_SECRET) {
+  if (process.env.NODE_ENV === 'production') {
+    console.error('❌ JWT_SECRET must be set in production. Add it to your environment variables.');
+    process.exit(1);
+  }
+  process.env.JWT_SECRET = 'roomme_dev_only_secret';
+}
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -11,7 +17,11 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // ─── Middleware ─────────────────────────────────────────────────────────────
-app.use(cors({ origin: '*' }));
+// Which websites may call this API. CORS_ORIGINS is a comma-separated list,
+// e.g. "https://roomme.vercel.app,http://localhost:3000". Unset = allow all (local dev).
+const allowedOrigins = (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim().replace(/\/$/, '')).filter(Boolean);
+const corsOrigin = allowedOrigins.length ? allowedOrigins : '*';
+app.use(cors({ origin: corsOrigin }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -21,6 +31,9 @@ app.use('/uploads', express.static(uploadsPath));
 
 // Serve frontend static files from project root
 app.use(express.static(path.join(__dirname, '..')));
+
+// Health check (Render uses it; also handy for uptime pings)
+app.get('/api/health', (req, res) => res.json({ ok: true }));
 
 // ─── API Routes ────────────────────────────────────────────────────────────
 app.use('/api/auth',          require('./routes/auth'));
@@ -47,7 +60,7 @@ app.use((err, req, res, next) => {
 
 // HTTP server shared by Express and Socket.io (real-time chat + notifications)
 const server = http.createServer(app);
-realtime.init(server, '*');
+realtime.init(server, corsOrigin);
 
 server.listen(PORT, () => {
   console.log(`🚀 RoomMe server running at http://localhost:${PORT}`);

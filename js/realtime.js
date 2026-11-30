@@ -10,7 +10,7 @@ const Realtime = {
     if (!token || (this.socket && this.socket.connected)) return;
     if (this.socket) this.socket.disconnect();
 
-    this.socket = io({ auth: { token }, transports: ['websocket', 'polling'] });
+    this.socket = io(window.API_ORIGIN || undefined, { auth: { token }, transports: ['websocket', 'polling'] });
     const s = this.socket;
 
     s.on('connect_error', (err) => console.warn('[realtime]', err.message));
