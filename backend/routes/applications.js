@@ -5,6 +5,7 @@ const requireAuth = require('../middleware/auth');
 const { createNotification } = require('../services/notify');
 const T = require('../services/tenancy');
 const C = require('../services/contract');
+const Fee = require('../services/fee');
 
 const addDays = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
@@ -23,7 +24,8 @@ router.get('/', requireAuth, (req, res) => {
   }
 
   const enriched = apps.map(a => {
-    const tenant = db.prepare('SELECT id, fullName, avatar, photo, university, yearLevel, verificationBadge FROM users WHERE id = ?').get(a.tenantId);
+    const tenant = db.prepare('SELECT id, fullName, avatar, photo, university, yearLevel, verificationBadge, phoneVerified FROM users WHERE id = ?').get(a.tenantId);
+    if (tenant) tenant.phoneVerified = !!tenant.phoneVerified;
     const property = db.prepare('SELECT id, title, address, type, price FROM properties WHERE id = ?').get(a.propertyId);
     const c = db.prepare('SELECT id, status, terms, tenantSignedAt FROM contracts WHERE applicationId = ?').get(a.id);
     const contract = c ? { id: c.id, status: c.status, endDate: JSON.parse(c.terms).endDate, tenantSignedAt: c.tenantSignedAt } : null;
@@ -152,18 +154,17 @@ router.post('/:id/contract/sign', requireAuth, (req, res) => {
   const now = new Date().toISOString();
   db.prepare("UPDATE contracts SET status = 'signed', tenantSignedName = ?, tenantSignedAt = ? WHERE id = ?")
     .run(String(req.body.signature).trim(), now, contract.id);
-  db.prepare("UPDATE applications SET status = 'Approved', updatedAt = ? WHERE id = ?").run(now, app.id);
+  db.prepare('UPDATE applications SET updatedAt = ? WHERE id = ?').run(now, app.id);
 
-  // Move-in payments, due on move-in day, at the price in the contract
-  const t = contract.terms;
-  const insert = db.prepare('INSERT INTO payments (id, tenantId, landlordId, propertyId, amount, month, dueDate, status, createdAt) VALUES (?,?,?,?,?,?,?,?,?)');
-  insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, t.advance, '1st Month Advance', t.startDate, 'Pending', now);
-  insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, t.deposit / 2, 'Security Deposit (Pt 1)', t.startDate, 'Pending', now);
-  insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, t.deposit / 2, 'Security Deposit (Pt 2)', t.startDate, 'Pending', now);
-
-  createNotification({ userId: property.landlordId, type: 'application', icon: '✅', iconBg: 'rgba(31,92,75,0.1)',
-    title: 'Contract signed', message: `${req.user.fullName} signed the contract for "${property.title}". Move-in is set.`, link: '/contract/' + app.id });
-  res.json({ success: true });
+  // The room is confirmed once RoomMe's service fee is paid (or right away if there's no fee)
+  if (!Fee.amount()) {
+    Fee.confirmTenancy(app, property, contract.terms);
+    return res.json({ success: true, confirmed: true });
+  }
+  const feeId = Fee.createFor(app, property);
+  createNotification({ userId: property.landlordId, type: 'application', icon: '✍️', iconBg: 'rgba(31,92,75,0.1)',
+    title: 'Contract signed', message: `${req.user.fullName} signed the contract for "${property.title}". We'll confirm the tenancy once their RoomMe fee is in.`, link: '/contract/' + app.id });
+  res.json({ success: true, confirmed: false, feePaymentId: feeId, fee: Fee.amount() });
 });
 
 // POST /api/applications/:id/contract/decline — the student says no to the contract
@@ -172,6 +173,9 @@ router.post('/:id/contract/decline', requireAuth, (req, res) => {
   const { app, property, isTenant } = ctx;
   if (!isTenant) return res.status(403).json({ error: 'Only the student can decline' });
   if (app.status !== 'Accepted') return res.status(409).json({ error: 'This contract is not waiting for your answer' });
+  if (db.prepare("SELECT id FROM contracts WHERE applicationId = ? AND status = 'signed'").get(app.id)) {
+    return res.status(409).json({ error: 'You already signed this contract. Message the landlord or RoomMe support to cancel.' });
+  }
   const now = new Date().toISOString();
   db.prepare("UPDATE contracts SET status = 'void' WHERE applicationId = ?").run(app.id);
   db.prepare("UPDATE applications SET status = 'Withdrawn', updatedAt = ? WHERE id = ?").run(now, app.id);
@@ -187,6 +191,8 @@ router.post('/:id/withdraw-offer', requireAuth, (req, res) => {
   const { app, property, isLandlord, isAdmin } = ctx;
   if (!isLandlord && !isAdmin) return res.status(403).json({ error: 'Only the landlord can take back an offer' });
   if (app.status !== 'Accepted') return res.status(409).json({ error: 'Only an unsigned contract can be taken back' });
+  const signed = db.prepare("SELECT id FROM contracts WHERE applicationId = ? AND status = 'signed'").get(app.id);
+  if (signed) return res.status(409).json({ error: 'The student already signed this contract. Contact RoomMe support if something is wrong.' });
   const now = new Date().toISOString();
   db.prepare("UPDATE contracts SET status = 'void' WHERE applicationId = ?").run(app.id);
   db.prepare("UPDATE applications SET status = 'Rejected', updatedAt = ? WHERE id = ?").run(now, app.id);

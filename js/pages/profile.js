@@ -57,7 +57,8 @@ const ProfilePage = {
               </div>
               <div class="form-group">
                 <label class="form-label" for="prof-phone">Mobile number</label>
-                <input type="tel" class="form-input" id="prof-phone" value="${escapeHtml(user.phone || '')}" placeholder="0917 123 4567" autocomplete="tel" />
+                <input type="tel" class="form-input" id="prof-phone" value="${escapeHtml(Lease.phone(user.phone || ''))}" placeholder="0917 123 4567" autocomplete="tel" />
+                <div class="pf-phone-state" id="pf-phone-state">${this.phoneState(user)}</div>
               </div>
               <div class="form-group pf-span">
                 <label class="form-label" for="prof-email">Email</label>
@@ -132,6 +133,51 @@ const ProfilePage = {
           <button class="btn btn-ghost pf-delete" onclick="ProfilePage.deleteAccount()">Delete my account</button>
         </section>` : ''}
       </div>`;
+  },
+
+  phoneState(user) {
+    if (!user.phone) return '<small class="pf-help">Add your number so you can verify it.</small>';
+    if (user.phoneVerified) return '<span class="pf-phone-ok">✓ Verified number</span>';
+    return `<span class="pf-phone-no">Not verified</span>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="ProfilePage.verifyPhone()">Verify by text</button>`;
+  },
+
+  // Text a code to the saved number, then check it
+  async verifyPhone() {
+    const user = Auth.getCurrentUser();
+    const typed = document.getElementById('prof-phone').value.replace(/\D/g, '');
+    const saved = String(user.phone || '').replace(/\D/g, '').replace(/^63/, '0');
+    if (typed && typed.replace(/^63/, '0') !== saved) { Toast.warning('Save your number first', 'Then verify it.'); return; }
+    let res;
+    try { res = await API.post('/users/me/phone/send-code', {}); }
+    catch (e) { Toast.error("Couldn't send the code", e.message); return; }
+    Modal.show('Verify your number', `
+      <form onsubmit="event.preventDefault(); ProfilePage.checkPhoneCode()" style="display:flex;flex-direction:column;gap:14px">
+        <p style="color:var(--ink-2)">We texted a 6-digit code to <strong>${escapeHtml(res.sentTo)}</strong>. It expires in 10 minutes.</p>
+        ${res.demoCode ? `<p class="pf-demo-code">Demo mode (texts aren't set up yet). Your code is <strong>${res.demoCode}</strong></p>` : ''}
+        <div class="form-group"><label class="form-label" for="phone-code">Code</label>
+          <input class="form-input pf-code" id="phone-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required /></div>
+        <button class="btn btn-primary" type="submit" id="phone-code-btn">Verify</button>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="Modal.close(); ProfilePage.verifyPhone()">Send a new code</button>
+      </form>`);
+    setTimeout(() => { const el = document.getElementById('phone-code'); if (el) el.focus(); }, 30);
+  },
+
+  async checkPhoneCode() {
+    const btn = document.getElementById('phone-code-btn');
+    btn.disabled = true; btn.textContent = 'Checking…';
+    try {
+      await API.post('/users/me/phone/verify', { code: document.getElementById('phone-code').value });
+      const user = Auth.getCurrentUser();
+      user.phoneVerified = true;
+      localStorage.setItem('roomme_user_data', JSON.stringify(user));
+      Modal.close();
+      document.getElementById('pf-phone-state').innerHTML = this.phoneState(user);
+      Toast.success('Number verified', 'Others see a verified badge on your profile.');
+    } catch (e) {
+      Toast.error('Not verified', e.message);
+      btn.disabled = false; btn.textContent = 'Verify';
+    }
   },
 
   lockIcon: '<svg class="pf-lock" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-label="Locked"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
@@ -324,7 +370,7 @@ const ProfilePage = {
     const payoutEl = document.getElementById('prof-payout');
     if (payoutEl) changes.payoutInfo = payoutEl.value;
     if (!changes.fullName) { Toast.error('Name needed', 'Enter your full name'); return; }
-    if (changes.phone && !/^[0-9+()\-\s]{7,20}$/.test(changes.phone)) { Toast.error('Check your number', 'Enter a valid mobile number'); return; }
+    if (changes.phone && !/^(\+?63|0)?9\d{9}$/.test(changes.phone.replace(/[\s()-]/g, ''))) { Toast.error('Check your number', 'Enter a PH mobile number, like 0917 123 4567'); return; }
     const schoolChanged = 'university' in changes && changes.university !== (user.university || '');
     this.persist(changes, e.submitter || e.target.querySelector('button[type="submit"]'), 'Profile saved', 'Your details are up to date.')
       .then(ok => {
@@ -339,6 +385,10 @@ const ProfilePage = {
     const user = Auth.getCurrentUser();
     const name = document.querySelector('.pf-name');
     if (name) name.textContent = user.fullName;
+    const ph = document.getElementById('pf-phone-state');
+    if (ph) ph.innerHTML = this.phoneState(user);
+    const input = document.getElementById('prof-phone');
+    if (input && user.phone) input.value = Lease.phone(user.phone);
   },
 
   deleteAccount() {

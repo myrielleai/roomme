@@ -47,6 +47,8 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 
 // Public settings the website needs before anyone logs in
 app.get('/api/config', (req, res) => res.json({
+  serviceFee: require('./services/fee').amount(),
+  serviceFeePayTo: require('./services/fee').payTo(),
   demoLogins: process.env.DEMO_LOGINS !== 'false', // one-click student/landlord demo buttons
 }));
 

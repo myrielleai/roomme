@@ -38,8 +38,8 @@ function build({ property, landlord, tenant, moveInDate, leaseMonths, extraTerms
   try { rules = JSON.parse(property.rules || '[]').filter(Boolean); } catch (e) {}
   return {
     version: 1,
-    landlord: { id: landlord.id, name: landlord.fullName, email: landlord.email, phone: landlord.phone || '' },
-    tenant: { id: tenant.id, name: tenant.fullName, email: tenant.email, phone: tenant.phone || '', school: tenant.university || '' },
+    landlord: { id: landlord.id, name: landlord.fullName, email: landlord.email, phone: landlord.phone || '', phoneVerified: !!landlord.phoneVerified },
+    tenant: { id: tenant.id, name: tenant.fullName, email: tenant.email, phone: tenant.phone || '', phoneVerified: !!tenant.phoneVerified, school: tenant.university || '' },
     property: { id: property.id, title: property.title, address: property.address, type: property.type },
     startDate: moveInDate,
     endDate: endDateFor(moveInDate, leaseMonths),

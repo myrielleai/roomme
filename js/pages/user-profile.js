@@ -38,6 +38,7 @@ const UserProfilePage = {
               <span>${isStudent ? 'Student' : 'Landlord'}</span>
               ${school || u.university ? `<span class="pf-school">${logo ? `<img src="${logo}" alt="" />` : ''}${escapeHtml(school ? school.name : u.university)}</span>` : ''}
               ${isStudent && u.yearLevel ? `<span>${escapeHtml(u.yearLevel)}</span>` : ''}
+              ${u.phoneVerified ? '<span class="pf-phone-ok">✓ Verified number</span>' : ''}
               ${since ? `<span class="pf-since">On RoomMe since ${since}</span>` : ''}
             </div>
             ${facts.filter(Boolean).length ? `<ul class="up-facts">${facts.filter(Boolean).map(f => `<li>${f}</li>`).join('')}</ul>` : ''}

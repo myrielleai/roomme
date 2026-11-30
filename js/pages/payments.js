@@ -3,6 +3,7 @@ const PaymentsPage = {
   render() {
     const user = Auth.getCurrentUser();
     if (!user) return '';
+    if (user.role === 'landlord') return LandlordPayments.render();
 
     let payments;
     if (user.role === 'tenant') {
@@ -194,6 +195,7 @@ const PaymentsPage = {
   payNow(paymentId) {
     const payment = PAYMENTS_DATA.find(p => p.id === paymentId);
     if (!payment) return;
+    if (payment.landlordId === 'roomme') return this.payFee(payment);
     // RoomMe doesn't hold money: tenants pay the landlord directly, then upload proof.
     const landlord = USERS_DATA.find(u => u.id === payment.landlordId);
     const first = landlord ? escapeHtml(landlord.fullName.split(' ')[0]) : 'your landlord';
@@ -239,6 +241,42 @@ const PaymentsPage = {
       </form>
     `);
   },
+  // RoomMe's own service fee: paid to RoomMe, confirmed by the RoomMe team
+  payFee(payment) {
+    const payTo = (window.APP_CONFIG && APP_CONFIG.serviceFeePayTo) || '';
+    Modal.show('Pay the RoomMe service fee', `
+      <div style="text-align:center;margin-bottom:var(--space-5)">
+        <div style="font-size:var(--font-3xl);font-weight:800">₱${payment.amount.toLocaleString()}</div>
+        <div style="font-size:var(--font-sm);color:var(--text-muted)">One-time fee. Confirms your room once we receive it.</div>
+      </div>
+      <form onsubmit="PaymentsPage.processPayment(event, '${payment.id}')" style="display:flex;flex-direction:column;gap:var(--space-4)">
+        <div style="border:2px solid var(--ink);border-radius:14px;padding:14px 16px;background:var(--yellow-soft)">
+          <div style="font-weight:700;margin-bottom:4px">Send it to RoomMe</div>
+          <div style="white-space:pre-wrap;font-size:0.95rem">${payTo ? escapeHtml(payTo) : 'RoomMe will message you the payment details.'}</div>
+          <div style="font-size:0.82rem;color:var(--muted);margin-top:8px">This is only RoomMe's fee. Your rent and deposit go to your landlord, not to RoomMe.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="pay-method">How did you pay?</label>
+          <select class="form-select" id="pay-method" required onchange="PaymentsPage.onMethodChange(this.value)">
+            <option value="">Choose one</option><option>GCash</option><option>Maya</option><option>Bank Transfer</option>
+          </select>
+        </div>
+        <div class="form-group" id="proof-upload-group" style="display:none">
+          <label class="form-label">Screenshot of the transfer <span style="color:var(--accent-coral)">*</span></label>
+          <div class="upload-zone" onclick="document.getElementById('pay-proof-file').click()" style="cursor:pointer">
+            <input type="file" id="pay-proof-file" accept="image/*,.pdf" style="display:none" onchange="PaymentsPage.handleProofUpload(this)" />
+            Upload the GCash, Maya or bank screenshot<br>
+            <span id="proof-file-name" style="color:var(--accent-primary);font-size:var(--font-xs);margin-top:4px;display:block"></span>
+          </div>
+          <div id="proof-preview" style="margin-top:var(--space-3);display:none">
+            <img id="proof-preview-img" src="" alt="Receipt preview" style="max-width:100%;max-height:150px;border-radius:var(--radius-md);border:1px solid var(--border-color)" />
+          </div>
+        </div>
+        <p style="font-size:var(--font-sm);color:var(--text-secondary)">We check it within a day. Then your room is confirmed and your move-in payment to the landlord appears on your Home page.</p>
+        <button type="submit" class="btn btn-primary btn-lg w-full">Send receipt</button>
+      </form>`);
+  },
+
   onMethodChange(method) {
     const proofGroup = document.getElementById('proof-upload-group');
     if (proofGroup) proofGroup.style.display = method ? '' : 'none';

@@ -114,8 +114,13 @@ const Router = {
     } else if (hash === '/dashboard') {
       html = await this.getDashboard();
     } else if (hash === '/properties') {
-      html = PropertiesListPage.render();
-      pageObj = PropertiesListPage;
+      const me = Auth.getCurrentUser();
+      if (me && me.role === 'landlord') {
+        html = LandlordBoard.page();
+      } else {
+        html = PropertiesListPage.render();
+        pageObj = PropertiesListPage;
+      }
     } else if (hash.startsWith('/property/')) {
       const id = hash.split('/property/')[1];
       html = PropertyDetailPage.render(id);

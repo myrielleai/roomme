@@ -24,8 +24,17 @@ const ContractPage = {
     let n = 0;
     const sec = (title, body) => `<section class="ct-sec"><h2><span>${++n}.</span> ${title}</h2>${body}</section>`;
 
+    const feePending = c.status === 'signed' && c.application.status === 'Accepted';
+    const fee = feePending ? Lease.feeBill(t.tenant.id, t.property.id) : null;
     const banner = voided
       ? `<div class="ct-banner is-void">This contract was cancelled before it was signed.</div>`
+      : feePending && isTenant
+      ? `<div class="ct-banner is-waiting ct-fee no-print"><span>${fee && fee.status === 'Pending Verification'
+          ? "You signed. We're checking your service fee receipt, then your room is confirmed."
+          : `You signed. Pay the one-time ₱${fee ? fee.amount : Lease.fee()} RoomMe service fee to confirm your room.`}</span>
+          ${fee && fee.status !== 'Pending Verification' ? `<button class="btn btn-primary btn-sm" onclick="PaymentsPage.payNow('${fee.id}')">Pay ₱${fee.amount}</button>` : ''}</div>`
+      : feePending
+      ? `<div class="ct-banner is-waiting">${escapeHtml(t.tenant.name)} signed. RoomMe confirms the tenancy once their service fee is in, then their move-in payment goes to you.</div>`
       : c.status === 'signed'
       ? `<div class="ct-banner is-signed">Signed by both on ${when(c.tenantSignedAt)}.</div>`
       : `<div class="ct-banner is-waiting">${isTenant ? 'Read it through, then sign at the bottom to confirm your room.' : `Waiting for ${escapeHtml(t.tenant.name)} to sign.`}</div>`;
@@ -49,9 +58,9 @@ const ContractPage = {
           ${sec('The parties', `
             <div class="ct-parties">
               <div><div class="ct-role">Landlord</div><strong>${escapeHtml(t.landlord.name)}</strong>
-                <div>${escapeHtml(t.landlord.email)}</div>${t.landlord.phone ? `<div>${escapeHtml(t.landlord.phone)}</div>` : ''}</div>
+                <div>${escapeHtml(t.landlord.email)}</div>${t.landlord.phone ? `<div>${escapeHtml(Lease.phone(t.landlord.phone))}${t.landlord.phoneVerified ? ' <span class="ct-verified">(verified)</span>' : ''}</div>` : ''}</div>
               <div><div class="ct-role">Tenant</div><strong>${escapeHtml(t.tenant.name)}</strong>
-                <div>${escapeHtml(t.tenant.email)}</div>${t.tenant.phone ? `<div>${escapeHtml(t.tenant.phone)}</div>` : ''}
+                <div>${escapeHtml(t.tenant.email)}</div>${t.tenant.phone ? `<div>${escapeHtml(Lease.phone(t.tenant.phone))}${t.tenant.phoneVerified ? ' <span class="ct-verified">(verified)</span>' : ''}</div>` : ''}
                 ${t.tenant.school ? `<div>Student, ${escapeHtml(t.tenant.school)}</div>` : ''}</div>
             </div>`)}
 
@@ -126,9 +135,9 @@ const ContractPage = {
             <button class="btn btn-primary" type="submit" id="ct-sign-btn">Sign contract</button>
             <button class="btn btn-ghost" type="button" onclick="ContractPage.decline('${appId}')">I don't want this room</button>
           </div>
-          <p class="pf-help">After you sign, your move-in payment of ${peso(t.moveInTotal)} is due by ${Lease.fmt(t.startDate)}.</p>
+          <p class="pf-help">${Lease.fee() ? `After you sign, pay RoomMe's one-time ₱${Lease.fee()} service fee to confirm your room. Then your` : 'After you sign, your'} move-in payment of ${peso(t.moveInTotal)} goes to the landlord, due by ${Lease.fmt(t.startDate)}.</p>
         </form>` : ''}
-        ${waiting && isLandlord ? `
+        ${waiting && isLandlord && c.status === 'sent' ? `
         <div class="ct-signbox no-print">
           <p>You signed and sent this contract. ${escapeHtml(t.tenant.name.split(' ')[0])} was notified and the slot is held for them.</p>
           <div class="ct-sign-actions"><button class="btn btn-ghost" onclick="ApplicationsPage.withdrawOffer('${appId}')">Take back offer</button></div>
@@ -140,11 +149,12 @@ const ContractPage = {
     const btn = document.getElementById('ct-sign-btn');
     btn.disabled = true; btn.textContent = 'Signing…';
     try {
-      await API.post(`/applications/${appId}/contract/sign`, {
+      const res = await API.post(`/applications/${appId}/contract/sign`, {
         agree: document.getElementById('ct-agree').checked,
         signature: document.getElementById('ct-name').value,
       });
-      Toast.success('Contract signed', 'Your room is confirmed. Your move-in payment is now on your Home page.');
+      if (res.confirmed) Toast.success('Contract signed', 'Your room is confirmed. Your move-in payment is now on your Home page.');
+      else Toast.success('Contract signed', `Last step: pay the ₱${res.fee} RoomMe service fee to confirm your room.`);
       Router.refresh();
     } catch (e) {
       Toast.error('Not signed', e.message);

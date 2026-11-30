@@ -6,12 +6,13 @@ const db = require('../database');
 const requireAuth = require('../middleware/auth');
 const { createNotification, notifyAdmins } = require('../services/notify');
 const { hasActiveTenancy } = require('../services/tenancy');
+const SMS = require('../services/sms');
 
 const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
 
 function sanitizeUser(u) {
-  const { passwordHash, otp, otpExpiry, ...safe } = u;
+  const { passwordHash, otp, otpExpiry, phoneOtpHash, phoneOtpExpiry, phoneOtpTries, phoneOtpLog, ...safe } = u;
   if (safe.lifestyle) safe.lifestyle = JSON.parse(safe.lifestyle || '{}');
   safe.verified = !!safe.verified;
   safe.emailVerified = !!safe.emailVerified;
@@ -19,6 +20,7 @@ function sanitizeUser(u) {
   safe.idVerified = !!safe.idVerified;
   safe.emailNotifications = safe.emailNotifications !== 0;
   safe.banned = !!safe.banned;
+  safe.phoneVerified = !!safe.phoneVerified;
   return safe;
 }
 
@@ -27,6 +29,43 @@ const YEAR_LEVELS = ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year',
 // GET /api/users/me
 router.get('/me', requireAuth, (req, res) => {
   res.json(sanitizeUser(req.user));
+});
+
+// POST /api/users/me/phone/send-code — text a 6-digit code to your saved number
+router.post('/me/phone/send-code', requireAuth, async (req, res) => {
+  const phone = SMS.normalizePH(req.user.phone);
+  if (!phone) return res.status(400).json({ error: 'Save a PH mobile number first' });
+  if (req.user.phoneVerified) return res.status(409).json({ error: 'Your number is already verified' });
+  // At most one code a minute and 5 a day, so nobody can run up the SMS bill
+  const now = Date.now();
+  const log = (req.user.phoneOtpLog || '').split(',').map(Number).filter(t => now - t < 86400000);
+  if (log.length && now - log[log.length - 1] < 60000) return res.status(429).json({ error: 'Wait a minute before asking for another code' });
+  if (log.length >= 5) return res.status(429).json({ error: "You've asked for 5 codes today. Try again tomorrow." });
+  let sent;
+  try { sent = await SMS.sendCode(phone); }
+  catch (e) { console.error('SMS failed:', e.message); return res.status(502).json({ error: "We couldn't send the text. Try again in a moment." }); }
+  log.push(now);
+  db.prepare('UPDATE users SET phoneOtpHash = ?, phoneOtpExpiry = ?, phoneOtpTries = 0, phoneOtpLog = ? WHERE id = ?')
+    .run(SMS.hash(sent.code), new Date(now + 10 * 60000).toISOString(), log.join(','), req.user.id);
+  const masked = phone.slice(0, 4) + ' ••• ' + phone.slice(-4);
+  const showDemo = sent.demo && process.env.SHOW_DEMO_OTP !== 'false';
+  if (sent.demo && !showDemo) return res.status(503).json({ error: 'Text messages are not set up on this server yet.' });
+  res.json({ success: true, sentTo: masked, ...(showDemo ? { demoCode: sent.code } : {}) });
+});
+
+// POST /api/users/me/phone/verify { code }
+router.post('/me/phone/verify', requireAuth, (req, res) => {
+  const u = req.user;
+  if (u.phoneVerified) return res.json({ success: true });
+  if (!u.phoneOtpHash || !u.phoneOtpExpiry) return res.status(400).json({ error: 'Ask for a code first' });
+  if (new Date(u.phoneOtpExpiry) < new Date()) return res.status(400).json({ error: 'That code expired. Ask for a new one.' });
+  if ((u.phoneOtpTries || 0) >= 5) return res.status(429).json({ error: 'Too many wrong codes. Ask for a new one.' });
+  if (SMS.hash(String(req.body.code || '').trim()) !== u.phoneOtpHash) {
+    db.prepare('UPDATE users SET phoneOtpTries = COALESCE(phoneOtpTries, 0) + 1 WHERE id = ?').run(u.id);
+    return res.status(400).json({ error: "That code isn't right" });
+  }
+  db.prepare('UPDATE users SET phoneVerified = 1, phoneOtpHash = NULL, phoneOtpExpiry = NULL, phoneOtpTries = 0 WHERE id = ?').run(u.id);
+  res.json({ success: true });
 });
 
 // GET /api/users/me/documents — what you've sent for verification (names and dates, not the files)
@@ -50,8 +89,14 @@ router.put('/me', requireAuth, (req, res) => {
     return res.status(400).json({ error: 'Choose a year level from the list' });
   }
   if (typeof fullName === 'string' && fullName.trim().length > 80) return res.status(400).json({ error: 'Use a shorter name' });
-  if (typeof phone === 'string' && phone && !/^[0-9+()\-\s]{7,20}$/.test(phone.trim())) {
-    return res.status(400).json({ error: 'Enter a valid phone number' });
+  let phoneValue = null;
+  if (typeof phone === 'string' && phone.trim()) {
+    phoneValue = SMS.normalizePH(phone);
+    if (!phoneValue) return res.status(400).json({ error: 'Enter a PH mobile number, like 0917 123 4567' });
+    // A new number has to be verified again
+    if (phoneValue !== SMS.normalizePH(req.user.phone)) {
+      db.prepare('UPDATE users SET phoneVerified = 0, phoneOtpHash = NULL, phoneOtpExpiry = NULL, phoneOtpTries = 0 WHERE id = ?').run(req.user.id);
+    }
   }
   // Changing the login email needs a re-verification flow that doesn't exist yet
   if (req.body.email && req.body.email.trim().toLowerCase() !== String(req.user.email).toLowerCase()) {
@@ -64,7 +109,7 @@ router.put('/me', requireAuth, (req, res) => {
   const avatar = fullName ? fullName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) : req.user.avatar;
   db.prepare(`UPDATE users SET fullName=COALESCE(?,fullName), email=COALESCE(?,email), phone=COALESCE(?,phone),
     university=COALESCE(?,university), yearLevel=COALESCE(?,yearLevel), lifestyle=COALESCE(?,lifestyle), avatar=? WHERE id=?`)
-    .run(fullName || null, email || null, phone || null, university || null, yearLevel || null,
+    .run(fullName || null, email || null, phoneValue, university || null, yearLevel || null,
       lifestyle ? JSON.stringify(lifestyle) : null, avatar, req.user.id);
   if (typeof req.body.emailNotifications === 'boolean') {
     db.prepare('UPDATE users SET emailNotifications = ? WHERE id = ?').run(req.body.emailNotifications ? 1 : 0, req.user.id);
@@ -111,7 +156,7 @@ function publicProfile(u) {
   const pub = {
     id: s.id, fullName: s.fullName, avatar: s.avatar, photo: s.photo, role: s.role,
     university: s.university, yearLevel: s.yearLevel, verificationBadge: s.verificationBadge,
-    verified: s.verified, createdAt: s.createdAt,
+    verified: s.verified, createdAt: s.createdAt, phoneVerified: s.phoneVerified,
   };
   if (s.role === 'landlord') pub.payoutInfo = s.payoutInfo || ''; // how tenants pay this landlord
   return pub;

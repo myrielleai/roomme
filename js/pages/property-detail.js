@@ -369,7 +369,8 @@ const PropertyDetailPage = {
           <label class="form-label" for="apply-message">Message to the landlord</label>
           <textarea class="form-textarea" id="apply-message" maxlength="1000" placeholder="Introduce yourself: your course, your schedule, and anything they should know." required></textarea>
         </div>
-        <p class="apply-note">The landlord sees your name, school and year level. If they accept, you'll get a contract to read and sign before you pay anything.</p>
+        <p class="apply-note">The landlord sees your name, school and year level. If they accept, you'll get a contract to read and sign before you pay anything.
+          After you sign, RoomMe charges a one-time ₱${Lease.fee()} service fee to confirm your room. Applying is free.</p>
         <button type="submit" class="btn btn-primary w-full" id="apply-send">Send application</button>
       </form>
     `);

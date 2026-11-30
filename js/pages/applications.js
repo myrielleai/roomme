@@ -73,7 +73,9 @@ const ApplicationsPage = {
   renderCard(app, user, isTenant) {
     const property = app.property || PROPERTIES_DATA.find(p => p.id === app.propertyId);
     const other = USERS_DATA.find(u => u.id === (isTenant ? app.landlordId : app.tenantId)) || (isTenant ? null : app.tenant);
-    const st = this.STATUS[app.status] || { label: app.status, tone: 'secondary' };
+    const signed = app.status === 'Accepted' && app.contract && app.contract.status === 'signed';
+    const fee = signed ? Lease.feeBill(app.tenantId, app.propertyId) : null;
+    const st = signed ? { label: isTenant ? 'Pay service fee' : 'Signed, confirming', tone: 'amber' } : (this.STATUS[app.status] || { label: app.status, tone: 'secondary' });
     const otherName = other ? escapeHtml(other.fullName) : (isTenant ? 'Landlord' : 'Applicant');
     const first = other ? escapeHtml(other.fullName.split(' ')[0]) : '';
 
@@ -87,7 +89,11 @@ const ApplicationsPage = {
     if (app.moveOutDate && ['Moving Out', 'Ended'].includes(app.status)) dates.push(`Move-out ${this.fmtDate(app.moveOutDate)}`);
 
     let note = '';
-    if (app.status === 'Accepted') {
+    if (signed) {
+      note = isTenant
+        ? (fee && fee.status === 'Pending Verification' ? "You signed. We're checking your service fee receipt." : `You signed. Pay the one-time ₱${fee ? fee.amount : Lease.fee()} RoomMe service fee to confirm your room.`)
+        : `${first || 'The student'} signed. RoomMe confirms the tenancy once their service fee is in.`;
+    } else if (app.status === 'Accepted') {
       note = isTenant
         ? `${otherName} accepted you. Read and sign the contract to confirm. You don't pay anything until you sign.`
         : `Waiting for ${first || 'the student'} to sign the contract. The slot is held for them.`;
@@ -106,8 +112,10 @@ const ApplicationsPage = {
       actions.push(btn('btn-secondary', 'Decline', `ApplicationsPage.update('${app.id}','Rejected')`));
     }
     if (app.status === 'Pending' && isTenant) actions.push(btn('btn-secondary', 'Withdraw', `ApplicationsPage.withdraw('${app.id}')`));
-    if (app.status === 'Accepted' && isTenant) actions.push(btn('btn-primary', 'Review and sign contract', `Router.navigate('/contract/${app.id}')`));
-    if (app.status === 'Accepted' && !isTenant) {
+    if (app.status === 'Accepted' && isTenant && !signed) actions.push(btn('btn-primary', 'Review and sign contract', `Router.navigate('/contract/${app.id}')`));
+    if (signed && isTenant && fee && fee.status !== 'Pending Verification') actions.push(btn('btn-primary', `Pay ₱${fee.amount}`, `PaymentsPage.payNow('${fee.id}')`));
+    if (signed) actions.push(btn('btn-ghost', 'Contract', `Router.navigate('/contract/${app.id}')`));
+    if (app.status === 'Accepted' && !isTenant && !signed) {
       actions.push(btn('btn-secondary', 'View contract', `Router.navigate('/contract/${app.id}')`));
       actions.push(btn('btn-ghost', 'Take back offer', `ApplicationsPage.withdrawOffer('${app.id}')`));
     }

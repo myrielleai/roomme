@@ -40,7 +40,7 @@ const Home = {
 
     // To-do list
     const todos = [];
-    apps.filter(a => a.status === 'Accepted').forEach(a => {
+    apps.filter(a => a.status === 'Accepted' && !(a.contract && a.contract.status === 'signed')).forEach(a => {
       const room = PROPERTIES_DATA.find(p => p.id === a.propertyId);
       todos.push(this.row({
         tone: 'is-urgent',
@@ -60,7 +60,7 @@ const Home = {
     });
     waiting.forEach(p => todos.push(this.row({
       title: `${this.peso(p.amount)} ${escapeHtml(this.payLabel(p.month))}`,
-      meta: 'Receipt sent. Waiting for your landlord to confirm.',
+      meta: p.landlordId === 'roomme' ? 'Receipt sent. RoomMe is checking it.' : 'Receipt sent. Waiting for your landlord to confirm.',
     })));
     repairs.forEach(m => todos.push(this.row({
       title: escapeHtml(m.title),
@@ -102,6 +102,7 @@ const Home = {
 
   payLabel(month) {
     const m = String(month || '');
+    if (m === 'RoomMe service fee') return m;
     if (m.startsWith('Rent for ')) return 'rent for ' + m.slice(9);
     if (/^\w+ \d{4}$/.test(m)) return 'rent for ' + m;
     return m.toLowerCase().replace('1st month advance', 'advance').replace('security deposit (pt 1)', 'deposit, part 1').replace('security deposit (pt 2)', 'deposit, part 2');
@@ -159,82 +160,8 @@ const Home = {
   },
 
   // ─── Landlord ─────────────────────────────────────────────────────────────
+  // The landlord board lives in js/pages/landlord-board.js
   landlord() {
-    const user = Auth.getCurrentUser();
-    const myRooms = PROPERTIES_DATA.filter(p => p.landlordId === user.id);
-    const myIds = new Set(myRooms.map(p => p.id));
-    const apps = APPLICATIONS_DATA.filter(a => a.landlordId === user.id || myIds.has(a.propertyId));
-    const tenantName = id => { const u = USERS_DATA.find(x => x.id === id); return u ? escapeHtml(u.fullName) : 'A tenant'; };
-    const roomTitle = id => { const r = PROPERTIES_DATA.find(x => x.id === id); return r ? escapeHtml(r.title) : 'your room'; };
-    const payments = PAYMENTS_DATA.filter(p => p.landlordId === user.id);
-    const repairs = MAINTENANCE_DATA.filter(m => myIds.has(m.propertyId) && ['Pending', 'In Progress'].includes(m.status));
-
-    const items = [];
-    apps.filter(a => a.status === 'Pending').forEach(a => items.push(this.row({
-      title: `${tenantName(a.tenantId)} applied for ${roomTitle(a.propertyId)}`,
-      meta: a.message ? `“${escapeHtml(a.message.slice(0, 90))}${a.message.length > 90 ? '…' : ''}”` : `Applied ${this.date(a.submittedAt)}`,
-      actions: this.btn('Accept', `ApplicationsPage.accept('${a.id}')`, 'btn-primary') + this.btn('Decline', `ApplicationsPage.update('${a.id}','Rejected')`, 'btn-ghost'),
-    })));
-    payments.filter(p => p.status === 'Pending Verification').forEach(p => items.push(this.row({
-      title: `${tenantName(p.tenantId)} sent ${this.peso(p.amount)} for ${escapeHtml(this.payLabel(p.month))}`,
-      meta: `${roomTitle(p.propertyId)}${p.method ? `, by ${escapeHtml(p.method)}` : ''}`,
-      actions: (p.proofUrl ? this.btn('See receipt', `PaymentsPage.viewProof('${p.id}')`, 'btn-ghost') : '')
-        + this.btn('Confirm', `PaymentsPage.adminApprove('${p.id}')`, 'btn-primary') + this.btn('Reject', `PaymentsPage.adminReject('${p.id}')`, 'btn-ghost'),
-    })));
-    apps.filter(a => a.status === 'Moving Out').forEach(a => items.push(this.row({
-      title: `${tenantName(a.tenantId)} moves out of ${roomTitle(a.propertyId)} on ${this.date(a.moveOutDate, true)}`,
-      meta: 'Confirm once they\'ve left to open the slot again. Settle the deposit in Messages.',
-      actions: this.btn('Confirm moved out', `ApplicationsPage.confirmEnd('${a.id}')`),
-    })));
-    repairs.forEach(m => items.push(this.row({
-      title: `${escapeHtml(m.title)} at ${roomTitle(m.propertyId)}`,
-      meta: `${m.status === 'Pending' ? 'New request' : 'In progress'} from ${tenantName(m.tenantId)}`,
-      actions: m.status === 'Pending'
-        ? this.btn('Start repair', `MaintenancePage.updateStatus('${m.id}','In Progress')`)
-        : this.btn('Mark fixed', `MaintenancePage.updateStatus('${m.id}','Completed')`),
-    })));
-    payments.filter(p => p.status === 'Overdue').forEach(p => items.push(this.row({
-      tone: 'is-urgent',
-      title: `${tenantName(p.tenantId)}'s ${escapeHtml(this.payLabel(p.month))} is overdue`,
-      meta: `${this.peso(p.amount)}, due ${this.date(p.dueDate, true)}`,
-      actions: this.btn('Message', `ApplicationsPage.messageUser('${p.tenantId}')`, 'btn-ghost'),
-    })));
-
-    // Real money this month
-    const ym = new Date().toISOString().slice(0, 7);
-    const collected = payments.filter(p => p.status === 'Paid' && String(p.paidDate || '').startsWith(ym)).reduce((s, p) => s + Number(p.amount), 0);
-    const stillDue = payments.filter(p => ['Pending', 'Overdue', 'Pending Verification'].includes(p.status) && String(p.dueDate || '').slice(0, 7) <= ym).reduce((s, p) => s + Number(p.amount), 0);
-
-    return `
-      <div class="rm-wrap home">
-        <header class="home-head">
-          <h1>Hi, ${this.firstName(user)}</h1>
-          <button class="btn btn-primary" onclick="LandlordDashboard.showAddPropertyModal()">Add a listing</button>
-        </header>
-
-        <section class="home-block">
-          <h2>${items.length ? `Needs your attention <span class="count">${items.length}</span>` : 'Needs your attention'}</h2>
-          ${items.length ? `<ul class="todo-list">${items.join('')}</ul>` : `<p class="all-clear">You're all caught up. New applications, receipts and repair requests will show up here.</p>`}
-        </section>
-
-        <section class="home-money">
-          <div><div class="hm-amt">${this.peso(collected)}</div><div class="hm-label">collected this month</div></div>
-          <div><div class="hm-amt">${this.peso(stillDue)}</div><div class="hm-label">still due, including receipts to check</div></div>
-          <a href="#/payments">All payments</a>
-        </section>
-
-        <section class="home-block">
-          <div class="home-block-head"><h2>Your rooms</h2><a href="#/properties">Manage listings</a></div>
-          ${myRooms.length ? `<ul class="room-rows">${myRooms.map(r => {
-            const taken = Math.max(0, r.capacity - r.availableSlots);
-            return `<li><a href="#/property/${r.id}">
-              <span class="rr-title">${escapeHtml(r.title)}</span>
-              <span class="rr-occ">${taken} of ${r.capacity} taken</span>
-              <span class="rr-state ${r.hiddenByAdmin || r.listed === false ? 'is-hidden' : r.availableSlots === 0 ? 'is-full' : ''}">${r.hiddenByAdmin ? 'Hidden by RoomMe' : r.listed === false ? 'Hidden' : r.availableSlots === 0 ? 'Full' : `${r.availableSlots} open`}</span>
-              <span class="rr-price">${this.peso(r.price)}<small>/mo</small></span>
-            </a></li>`;
-          }).join('')}</ul>` : `<div class="home-empty"><h2>List your first room.</h2><p>Add photos, a price and a pin on the map. Students near your campus will see how far you are.</p></div>`}
-        </section>
-      </div>`;
+    return LandlordBoard.render();
   },
 };

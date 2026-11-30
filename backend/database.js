@@ -124,6 +124,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS reports (
   reason TEXT NOT NULL, details TEXT, status TEXT NOT NULL DEFAULT 'open', action TEXT,
   createdAt TEXT NOT NULL, resolvedAt TEXT, resolvedBy TEXT
 );`);
+// Phone verification by SMS code
+addColumnIfMissing('users', 'phoneVerified', 'INTEGER DEFAULT 0');
+addColumnIfMissing('users', 'phoneOtpHash', 'TEXT');
+addColumnIfMissing('users', 'phoneOtpExpiry', 'TEXT');
+addColumnIfMissing('users', 'phoneOtpTries', 'INTEGER DEFAULT 0');
+addColumnIfMissing('users', 'phoneOtpLog', 'TEXT');
 // Lease terms (months) a listing offers, the term a student picks, and the signed contract
 addColumnIfMissing('properties', 'leaseTerms', "TEXT DEFAULT '[6,12]'");
 addColumnIfMissing('applications', 'leaseMonths', 'INTEGER');

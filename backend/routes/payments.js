@@ -6,6 +6,7 @@ const db = require('../database');
 const requireAuth = require('../middleware/auth');
 const { createNotification, notifyAdmins } = require('../services/notify');
 const { ensureMonthlyRent } = require('../services/tenancy');
+const Fee = require('../services/fee');
 
 const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
@@ -89,6 +90,10 @@ router.put('/:id/submit', requireAuth, upload.single('proof'), (req, res) => {
   db.prepare('UPDATE payments SET status = ?, proofUrl = ?, method = ? WHERE id = ?')
     .run('Pending Verification', proofUrl, method, req.params.id);
 
+  if (Fee.isFee(pay)) {
+    Fee.notifyFeeSubmitted(req.user.fullName, pay);
+    return res.json({ success: true, proofUrl });
+  }
   const property = db.prepare('SELECT * FROM properties WHERE id = ?').get(pay.propertyId);
   const notifMsg = `${req.user.fullName} submitted proof for ₱${pay.amount.toLocaleString()} (${pay.month}).`;
   createNotification({ userId: pay.landlordId, type: 'payment', icon: '💳', iconBg: 'rgba(99,102,241,0.1)',
@@ -105,13 +110,14 @@ function canReview(user, pay) {
 router.put('/:id/approve', requireAuth, (req, res) => {
   const pay = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
   if (!pay) return res.status(404).json({ error: 'Not found' });
-  if (!canReview(req.user, pay)) return res.status(403).json({ error: 'Only this room\'s landlord can confirm this payment' });
+  if (!canReview(req.user, pay)) return res.status(403).json({ error: Fee.isFee(pay) ? 'Only RoomMe confirms service fees' : 'Only this room\'s landlord can confirm this payment' });
   if (pay.status === 'Paid') return res.json({ success: true });
 
   const now = new Date().toISOString();
   db.prepare('UPDATE payments SET status = ?, paidDate = ?, receiptNo = COALESCE(receiptNo, ?) WHERE id = ?')
     .run('Paid', now.split('T')[0], 'RCV-' + Date.now(), req.params.id);
 
+  if (Fee.isFee(pay)) { Fee.onFeePaid(pay); return res.json({ success: true }); }
   createNotification({ userId: pay.tenantId, type: 'payment', icon: '✅', iconBg: 'rgba(0,212,170,0.1)',
       title: 'Payment Approved!',
       message: `Your payment of ₱${pay.amount.toLocaleString()} for ${pay.month} has been approved.`, link: '/payments' });

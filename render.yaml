@@ -36,5 +36,11 @@ services:
         sync: false
       - key: DEMO_LOGINS
         value: "true"
+      - key: SERVICE_FEE
+        value: "199"
+      - key: SERVICE_FEE_PAY_TO
+        sync: false
+      - key: SEMAPHORE_API_KEY
+        sync: false
       - key: GEOCODER_USER_AGENT
         value: RoomMe/1.0 (portfolio project)
