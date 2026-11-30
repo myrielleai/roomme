@@ -24,7 +24,7 @@
   right: -200px;
   width: 600px;
   height: 600px;
-  background: radial-gradient(circle, rgba(0, 212, 170, 0.08) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(31, 92, 75, 0.08) 0%, transparent 70%);
   pointer-events: none;
 }
 
@@ -50,8 +50,8 @@
   align-items: center;
   gap: var(--space-2);
   padding: 0.5rem 1.25rem;
-  background: rgba(0, 212, 170, 0.1);
-  border: 1px solid rgba(0, 212, 170, 0.2);
+  background: rgba(31, 92, 75, 0.1);
+  border: 1px solid rgba(31, 92, 75, 0.2);
   border-radius: var(--radius-full);
   font-size: var(--font-sm);
   font-weight: 500;
@@ -237,12 +237,12 @@
   margin-bottom: var(--space-6);
 }
 
-.feature-card:nth-child(1) .feature-icon { background: rgba(0, 212, 170, 0.1); }
+.feature-card:nth-child(1) .feature-icon { background: rgba(31, 92, 75, 0.1); }
 .feature-card:nth-child(2) .feature-icon { background: rgba(255, 107, 107, 0.1); }
 .feature-card:nth-child(3) .feature-icon { background: rgba(245, 158, 11, 0.1); }
 .feature-card:nth-child(4) .feature-icon { background: rgba(167, 139, 250, 0.1); }
 .feature-card:nth-child(5) .feature-icon { background: rgba(56, 189, 248, 0.1); }
-.feature-card:nth-child(6) .feature-icon { background: rgba(0, 212, 170, 0.1); }
+.feature-card:nth-child(6) .feature-icon { background: rgba(31, 92, 75, 0.1); }
 
 .feature-title {
   font-size: var(--font-xl);
@@ -423,7 +423,7 @@
   right: -100px;
   width: 400px;
   height: 400px;
-  background: radial-gradient(circle, rgba(0, 212, 170, 0.06) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(31, 92, 75, 0.06) 0%, transparent 70%);
   pointer-events: none;
 }
 
@@ -536,7 +536,7 @@
 
 .role-option.selected {
   border-color: var(--accent-primary);
-  background: rgba(0, 212, 170, 0.08);
+  background: rgba(31, 92, 75, 0.08);
   box-shadow: var(--shadow-glow);
 }
 
@@ -658,7 +658,7 @@
 }
 
 .filter-chip.active {
-  background: rgba(0, 212, 170, 0.1);
+  background: rgba(31, 92, 75, 0.1);
   border-color: var(--accent-primary);
   color: var(--accent-primary);
 }
@@ -733,7 +733,7 @@
   right: var(--space-3);
   width: 36px;
   height: 36px;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(28, 38, 32, 0.45);
   backdrop-filter: blur(10px);
   border: none;
   border-radius: var(--radius-full);
@@ -1188,7 +1188,7 @@
 }
 
 .message-contact.active {
-  background: rgba(0, 212, 170, 0.05);
+  background: rgba(31, 92, 75, 0.05);
   border-left: 3px solid var(--accent-primary);
 }
 

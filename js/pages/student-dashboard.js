@@ -33,7 +33,7 @@ const StudentDashboard = {
           <div class="stat-cards">
             <div class="stat-card animate-fade-in-up stagger-1">
               <div class="stat-card-header">
-                <div class="stat-card-icon" style="background:rgba(0,212,170,0.1)">💳</div>
+                <div class="stat-card-icon" style="background:rgba(31,92,75,0.1)">💳</div>
                 <span class="stat-card-trend up">${pendingPayment ? 'Due ' + new Date(pendingPayment.dueDate).toLocaleDateString('en-US', {month:'short', day:'numeric'}) : 'All paid'}</span>
               </div>
               <div class="stat-card-value">₱${pendingPayment ? pendingPayment.amount.toLocaleString() : '0'}</div>
@@ -73,7 +73,7 @@ const StudentDashboard = {
               <div class="dashboard-panel-body">
                 ${myPayments.slice(0, 2).map(p => `
                   <div class="activity-item" onclick="Router.navigate('/payments')" style="cursor:pointer">
-                    <div class="activity-icon" style="background:rgba(${p.status==='Paid'?'0,212,170':'245,158,11'},0.1)">${p.status==='Paid'?'✅':'💳'}</div>
+                    <div class="activity-icon" style="background:rgba(${p.status==='Paid'?'31,92,75':'245,158,11'},0.1)">${p.status==='Paid'?'✅':'💳'}</div>
                     <div class="activity-content">
                       <div class="activity-text">Payment of <strong>₱${p.amount.toLocaleString()}</strong> for ${p.month} — <span style="color:${p.status==='Paid'?'var(--accent-primary)':'var(--accent-amber)'}">${p.status}</span></div>
                       <div class="activity-time">${p.paidDate || p.dueDate}</div>

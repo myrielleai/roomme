@@ -39,7 +39,7 @@ const VerifyEmailPage = {
           </div>
 
           ${devOtp ? `
-            <div style="background:rgba(0,212,170,0.08);border:1px solid rgba(0,212,170,0.2);border-radius:var(--radius-lg);padding:var(--space-4);margin-bottom:var(--space-6);font-size:var(--font-sm);color:var(--text-secondary)">
+            <div style="background:rgba(31,92,75,0.08);border:1px solid rgba(31,92,75,0.2);border-radius:var(--radius-lg);padding:var(--space-4);margin-bottom:var(--space-6);font-size:var(--font-sm);color:var(--text-secondary)">
               📌 <strong>Dev mode:</strong> Your OTP is <strong style="color:var(--accent-primary);font-size:var(--font-lg);letter-spacing:4px">${devOtp}</strong>
             </div>
           ` : ''}

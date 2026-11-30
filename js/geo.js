@@ -68,10 +68,27 @@ const Geo = {
     return null;
   },
 
+  // Rough walking time: real streets are ~30% longer than a straight line, at 5 km/h
+  walkMinutes(km) {
+    return Math.max(1, Math.round(km * 1.3 / 5 * 60));
+  },
+
+  walkIcon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M9 20l2-6 3 3v4"/><path d="M8 11l3-3 3 2 3 1"/><path d="M11 8l-1 5"/></svg>',
+
+  // "6 min walk to Mapúa" (or "4.2 km from UST" when it's too far to walk)
+  walkHtml(p) {
+    const d = this.distanceInfo(p);
+    if (!d) return '';
+    const name = escapeHtml(d.school.short || d.school.name || 'campus');
+    const mins = this.walkMinutes(d.km);
+    if (mins <= 30) return `<span class="walk">${this.walkIcon}${mins} min walk to ${name}</span>`;
+    return `<span class="walk walk-far">${this.walkIcon}${this.format(d.km)} from ${name}</span>`;
+  },
+
   schoolSelectHtml(onchange) {
     const current = this.getSchoolId();
     return `<select class="form-select" onchange="${onchange}">
-      <option value="">Nearest school</option>
+      <option value="">Nearest campus</option>
       ${this.universities.map(u => `<option value="${u.id}" ${u.id === current ? 'selected' : ''}>${u.short}</option>`).join('')}
     </select>`;
   },
@@ -85,7 +102,7 @@ const Geo = {
     if (!this.available() || !el) return null;
     if (el._leaflet_id) el._leaflet_id = null; // element re-rendered by the router
     const map = L.map(el, { scrollWheelZoom, zoomControl: true }).setView(center, zoom);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
       maxZoom: 19,
       subdomains: 'abcd',
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',

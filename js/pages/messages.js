@@ -49,15 +49,15 @@ const MessagesPage = {
             <h2>Messages</h2>
             <div class="messages-search">
               <span class="messages-search-icon">🔍</span>
-              <input type="text" placeholder="Search conversations..." id="msg-search-input" value="${escapeHtml(this.searchQuery)}" oninput="MessagesPage.onSearch(this.value)" />
+              <input type="text" placeholder="Search people" id="msg-search-input" value="${escapeHtml(this.searchQuery)}" oninput="MessagesPage.onSearch(this.value)" />
             </div>
           </div>
           <div style="padding:var(--space-2) var(--space-3)">
-            <button class="btn btn-primary btn-sm w-full" onclick="MessagesPage.showNewConversationModal()">✏️ New Conversation</button>
+            <button class="btn btn-primary btn-sm w-full" onclick="MessagesPage.showNewConversationModal()">New message</button>
           </div>
           <div class="messages-list">${this.renderList(this.filtered(this.searchQuery))}</div>
         </div>
-        <div class="messages-chat">${activeConv ? this.renderChat(activeConv, user) : '<div class="empty-state" style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center"><div class="empty-state-icon">💬</div><h3>Select a Conversation</h3><p>Choose a conversation from the list or start a new one.</p></div>'}</div>
+        <div class="messages-chat">${activeConv ? this.renderChat(activeConv, user) : '<div class="empty-state" style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center"><div class="empty-state-icon">💬</div><h3>No chat open</h3><p>Pick a conversation, or message a landlord from any room page.</p></div>'}</div>
       </div>`;
   },
 
@@ -190,7 +190,7 @@ const MessagesPage = {
   showNewConversationModal() {
     const user = Auth.getCurrentUser();
     const users = USERS_DATA.filter(u => u.id !== user.id && u.role !== 'admin');
-    Modal.show('New Conversation', `
+    Modal.show('New message', `
       <div style="display:flex;flex-direction:column;gap:var(--space-3)">
         <p style="color:var(--text-secondary);font-size:var(--font-sm)">Select a user to start a conversation with:</p>
         ${users.map(u => `

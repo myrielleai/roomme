@@ -43,7 +43,7 @@ var NOTIFICATIONS_DATA = [
     title: 'New Message',
     message: 'Angela Cruz sent you a message about the property viewing.',
     icon: '💬',
-    iconBg: 'rgba(0, 212, 170, 0.1)',
+    iconBg: 'rgba(31, 92, 75, 0.1)',
     link: '/messages',
     read: true,
     timestamp: '2026-03-10T10:42:00'
@@ -79,7 +79,7 @@ var NOTIFICATIONS_DATA = [
     title: 'Payment Received',
     message: 'Sofia Garcia paid ₱5,500 for March 2026 rent.',
     icon: '✅',
-    iconBg: 'rgba(0, 212, 170, 0.1)',
+    iconBg: 'rgba(31, 92, 75, 0.1)',
     link: '/payments',
     read: true,
     timestamp: '2026-03-10T09:00:00'
@@ -115,7 +115,7 @@ var NOTIFICATIONS_DATA = [
     title: 'Payment Verified',
     message: 'Your payment for February 2026 has been approved by the admin.',
     icon: '✅',
-    iconBg: 'rgba(0, 212, 170, 0.1)',
+    iconBg: 'rgba(31, 92, 75, 0.1)',
     link: '/payments',
     read: false,
     timestamp: '2026-03-11T11:00:00'

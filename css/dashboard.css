@@ -97,7 +97,7 @@
 
 .sidebar-nav-item.active {
   color: var(--accent-primary);
-  background: rgba(0, 212, 170, 0.08);
+  background: rgba(31, 92, 75, 0.08);
 }
 
 .sidebar-nav-item-icon {
@@ -190,7 +190,7 @@
 
 .stat-card-trend.up {
   color: var(--accent-primary);
-  background: rgba(0, 212, 170, 0.1);
+  background: rgba(31, 92, 75, 0.1);
 }
 
 .stat-card-trend.down {

@@ -31,7 +31,7 @@ const AdminDashboard = {
           <div class="stat-cards">
             <div class="stat-card animate-fade-in-up stagger-1">
               <div class="stat-card-header">
-                <div class="stat-card-icon" style="background:rgba(0,212,170,0.1)">👥</div>
+                <div class="stat-card-icon" style="background:rgba(31,92,75,0.1)">👥</div>
                 <span class="stat-card-trend up">+${unverifiedUsers.length} unverified</span>
               </div>
               <div class="stat-card-value">${totalUsers}</div>
@@ -123,7 +123,7 @@ const AdminDashboard = {
               </div>
               <div class="dashboard-panel-body">
                 ${Charts.donutChart([
-                  { label: 'Students', value: tenants, color: '#00d4aa' },
+                  { label: 'Students', value: tenants, color: '#1F5C4B' },
                   { label: 'Landlords', value: landlords, color: '#6366f1' },
                   { label: 'Admins', value: 1, color: '#f59e0b' }
                 ])}

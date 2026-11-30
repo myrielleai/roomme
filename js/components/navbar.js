@@ -8,10 +8,10 @@ const Navbar = {
     container.innerHTML = `
       <nav class="navbar" id="main-navbar">
         <div class="navbar-inner">
-          <div class="navbar-brand" onclick="Router.navigate('/')">
-            <div class="navbar-brand-icon">🏠</div>
+          <a class="navbar-brand" href="#/" aria-label="RoomMe home">
+            ${Navbar.logo()}
             <span>RoomMe</span>
-          </div>
+          </a>
 
           <div class="navbar-links" id="navbar-links">
             ${isLoggedIn ? this.getAuthLinks(user.role) : this.getPublicLinks()}
@@ -20,8 +20,8 @@ const Navbar = {
           <div class="navbar-actions">
             ${isLoggedIn ? `
               <div class="relative">
-                <button class="navbar-notification-btn" onclick="Navbar.toggleNotifications()" id="notification-btn">
-                  🔔
+                <button class="navbar-notification-btn" onclick="Navbar.toggleNotifications()" id="notification-btn" aria-label="Notifications">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
                   ${this.getUnreadCount(user.id) > 0 ? '<span class="notification-dot"></span>' : ''}
                 </button>
                 <div class="notification-dropdown hidden" id="notification-dropdown">
@@ -50,8 +50,8 @@ const Navbar = {
                 </div>
               </div>
             ` : `
-              <button class="btn btn-ghost" onclick="Router.navigate('/login')">Log In</button>
-              <button class="btn btn-primary" onclick="Router.navigate('/register')">Sign Up</button>
+              <button class="btn btn-ghost" onclick="Router.navigate('/login')">Log in</button>
+              <button class="btn btn-primary" onclick="Router.navigate('/register')">Sign up</button>
             `}
             <button class="navbar-mobile-toggle" onclick="Navbar.toggleMobile()" id="mobile-toggle">☰</button>
           </div>
@@ -59,7 +59,9 @@ const Navbar = {
       </nav>
     `;
 
-    // Close menus on outside click
+    // Close menus on outside click (listener added once, not on every render)
+    if (this._listening) return;
+    this._listening = true;
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#notification-btn') && !e.target.closest('#notification-dropdown')) {
         const dd = document.getElementById('notification-dropdown');
@@ -72,13 +74,20 @@ const Navbar = {
     });
   },
 
+  logo() {
+    // A door: the thing between you and your room
+    return `<svg class="rm-logo" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="1" y="1" width="30" height="30" rx="9" fill="#1F5C4B"/>
+      <path d="M10 26V12.5a6 6 0 0 1 12 0V26" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="19" cy="19.5" r="1.9" fill="#F3A712"/>
+    </svg>`;
+  },
+
   getPublicLinks() {
     const currentHash = location.hash;
     return `
-      <a class="navbar-link ${currentHash === '' || currentHash === '#/' ? 'active' : ''}" onclick="Router.navigate('/')">Home</a>
-      <a class="navbar-link ${currentHash === '#/properties' ? 'active' : ''}" onclick="Router.navigate('/properties')">Properties</a>
-      <a class="navbar-link" onclick="Router.navigate('/login')">For Students</a>
-      <a class="navbar-link" onclick="Router.navigate('/login')">For Landlords</a>
+      <a class="navbar-link ${currentHash === '#/properties' ? 'active' : ''}" href="#/properties">Find a room</a>
+      <a class="navbar-link" href="#/register">List your place</a>
     `;
   },
 
@@ -87,10 +96,10 @@ const Navbar = {
     if (role === 'tenant') {
       return `
         <a class="navbar-link ${h === '#/dashboard' ? 'active' : ''}" onclick="Router.navigate('/dashboard')">Dashboard</a>
-        <a class="navbar-link ${h === '#/properties' ? 'active' : ''}" onclick="Router.navigate('/properties')">Properties</a>
+        <a class="navbar-link ${h === '#/properties' ? 'active' : ''}" onclick="Router.navigate('/properties')">Rooms</a>
         <a class="navbar-link ${h === '#/roommates' ? 'active' : ''}" onclick="Router.navigate('/roommates')">Roommates</a>
         <a class="navbar-link ${h === '#/messages' ? 'active' : ''}" onclick="Router.navigate('/messages')">Messages</a>
-        <a class="navbar-link ${h === '#/favorites' ? 'active' : ''}" onclick="Router.navigate('/favorites')">❤️ Favorites</a>
+        <a class="navbar-link ${h === '#/favorites' ? 'active' : ''}" onclick="Router.navigate('/favorites')">Saved</a>
       `;
     } else if (role === 'landlord') {
       return `

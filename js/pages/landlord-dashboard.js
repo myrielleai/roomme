@@ -34,7 +34,7 @@ const LandlordDashboard = {
           <div class="stat-cards">
             <div class="stat-card animate-fade-in-up stagger-1">
               <div class="stat-card-header">
-                <div class="stat-card-icon" style="background:rgba(0,212,170,0.1)">🏠</div>
+                <div class="stat-card-icon" style="background:rgba(31,92,75,0.1)">🏠</div>
                 <span class="stat-card-trend up">Active</span>
               </div>
               <div class="stat-card-value">${myProperties.length}</div>

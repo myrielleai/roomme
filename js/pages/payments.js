@@ -39,7 +39,7 @@ const PaymentsPage = {
         <!-- Summary Cards -->
         <div class="payment-summary-cards">
           <div class="payment-summary-card animate-fade-in-up stagger-1">
-            <div class="payment-summary-icon" style="background:rgba(0,212,170,0.1)">💰</div>
+            <div class="payment-summary-icon" style="background:rgba(31,92,75,0.1)">💰</div>
             <div class="payment-summary-value" style="color:var(--accent-primary)">₱${totalPaid.toLocaleString()}</div>
             <div class="payment-summary-label">Total Paid</div>
           </div>
@@ -91,7 +91,7 @@ const PaymentsPage = {
 
         <!-- Outstanding Move-In Costs (Deposits & Advance) -->
         ${[...overdue, ...pending].filter(p => p.month.includes('Deposit') || p.month.includes('Advance')).length > 0 ? `
-          <div class="glass-card" style="margin-bottom:var(--space-8); border:1px solid rgba(0,212,170,0.3)">
+          <div class="glass-card" style="margin-bottom:var(--space-8); border:1px solid rgba(31,92,75,0.3)">
             <h3 style="font-size:var(--font-lg);font-weight:700;margin-bottom:var(--space-5);color:var(--accent-primary)">📦 Move-In Costs & Deposits</h3>
             ${[...overdue, ...pending].filter(p => p.month.includes('Deposit') || p.month.includes('Advance')).map(p => {
               const property = PROPERTIES_DATA.find(pr => pr.id === p.propertyId);
@@ -247,7 +247,7 @@ const PaymentsPage = {
           </div>
         </div>
 
-        <div style="padding:0.75rem;background:rgba(0,212,170,0.05);border:1px solid rgba(0,212,170,0.1);border-radius:var(--radius-md);font-size:var(--font-sm);color:var(--text-secondary)">
+        <div style="padding:0.75rem;background:rgba(31,92,75,0.05);border:1px solid rgba(31,92,75,0.1);border-radius:var(--radius-md);font-size:var(--font-sm);color:var(--text-secondary)">
           🔒 After upload, an admin will verify your payment. Status will update to <strong>Paid</strong> once approved.
         </div>
         <button type="submit" class="btn btn-primary btn-lg w-full">Submit Payment</button>

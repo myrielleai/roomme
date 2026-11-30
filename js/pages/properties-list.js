@@ -1,175 +1,132 @@
-// Properties List Page
+// Listings page — rooms on the left, map on the right, sorted by walk to campus
 const PropertiesListPage = {
-  viewMode: 'grid',
-  sortBy: 'newest',
+  viewMode: 'split', // 'split' (list + map) or 'grid'
+  sortBy: null, // null = closest first when a campus is chosen, otherwise newest
   map: null,
-  filters: {
-    search: '',
-    priceMin: 0,
-    priceMax: 50000,
-    type: '',
-    location: '',
-    amenities: []
-  },
+  markers: {},
+  filters: { search: '', priceMin: 0, priceMax: 50000, type: '', location: '', amenities: [] },
+
+  heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9.2-8.6C1.4 8.6 3 5 6.6 5c2 0 3.4 1.1 4.1 2.3h2.6C14 6.1 15.4 5 17.4 5 21 5 22.6 8.6 21.2 11.4 19 15.6 12 20 12 20z" fill="none" stroke="#1C2620" stroke-width="1.8" stroke-linejoin="round"/></svg>',
 
   render() {
     const user = Auth.getCurrentUser();
     const isLoggedIn = !!user;
     const isLandlord = user && user.role === 'landlord';
-
     const properties = this.getFiltered();
+    const types = [...new Set(PROPERTIES_DATA.map(p => p.type))].sort();
+    const school = Geo.getSchool();
 
-    const types = [...new Set(PROPERTIES_DATA.map(p => p.type))];
-    const locations = [...new Set(PROPERTIES_DATA.map(p => p.location))];
+    const heading = isLandlord ? 'Your listings' : school ? `Rooms near ${escapeHtml(school.short)}` : 'Rooms near campus';
 
     return `
-      <div class="properties-page page-transition">
-        <div class="properties-header">
+      <div class="rm-wrap listings">
+        <div class="listings-head">
           <div>
-            <h1>${isLandlord ? 'My Property Listings' : 'Find Your Perfect Room'}</h1>
-            <p style="color:var(--text-secondary);font-size:var(--font-sm);margin-top:var(--space-1)">${properties.length} properties found</p>
+            <h1>${heading}</h1>
+            <p id="result-count">${this.countText(properties.length)}</p>
           </div>
-          <div class="properties-header-actions">
-            ${isLandlord ? '<button class="btn btn-primary" onclick="LandlordDashboard.showAddPropertyModal()">+ Add Listing</button>' : ''}
-            <div class="view-toggle">
-              <button class="view-toggle-btn ${this.viewMode === 'grid' ? 'active' : ''}" onclick="PropertiesListPage.setView('grid')">▦</button>
-              <button class="view-toggle-btn ${this.viewMode === 'list' ? 'active' : ''}" onclick="PropertiesListPage.setView('list')">☰</button>
-              <button class="view-toggle-btn ${this.viewMode === 'map' ? 'active' : ''}" onclick="PropertiesListPage.setView('map')" title="Map view">🗺️</button>
+          <div style="display:flex;gap:10px;align-items:center">
+            ${isLandlord ? '<button class="btn btn-primary" onclick="LandlordDashboard.showAddPropertyModal()">Add a listing</button>' : ''}
+            <div class="view-switch" role="group" aria-label="Layout">
+              <button aria-pressed="${this.viewMode === 'split'}" onclick="PropertiesListPage.setView('split')">List and map</button>
+              <button aria-pressed="${this.viewMode === 'grid'}" onclick="PropertiesListPage.setView('grid')">Grid</button>
             </div>
-            <label class="distance-school-picker">🎓 ${Geo.schoolSelectHtml('PropertiesListPage.setSchool(this.value)')}</label>
-            <select class="form-select" id="prop-sort" style="width:170px" onchange="PropertiesListPage.sort(this.value)">
-              ${[['newest','Newest First'],['distance','Closest to School'],['price-low','Price: Low to High'],['price-high','Price: High to Low'],['rating','Highest Rated']]
-                .map(([v,l]) => `<option value="${v}" ${this.sortBy === v ? 'selected' : ''}>${l}</option>`).join('')}
-            </select>
           </div>
         </div>
 
         ${!isLoggedIn ? `
-          <div style="padding:var(--space-3) var(--space-4);background:rgba(0,212,170,0.08);border:1px solid rgba(0,212,170,0.2);border-radius:var(--radius-lg);margin-bottom:var(--space-6);font-size:var(--font-sm);color:var(--text-secondary);display:flex;align-items:center;gap:var(--space-3)">
-            🔒 <span>Log in to see full addresses, landlord contacts, and apply for rooms.</span>
-            <button class="btn btn-primary btn-sm" onclick="Router.navigate('/login')">Log In</button>
+          <div class="guest-note">
+            <span>Log in to see exact addresses, message landlords and apply.</span>
+            <button class="btn btn-secondary btn-sm" onclick="Router.navigate('/login')">Log in</button>
+          </div>` : ''}
+
+        <div class="filter-bar">
+          <input class="form-input search" type="search" placeholder="Search by name or area" aria-label="Search rooms"
+            value="${escapeHtml(this.filters.search)}" oninput="PropertiesListPage.updateFilter('search', this.value)" />
+          <label class="budget" title="Maximum monthly rent">
+            <span>₱</span>
+            <input class="form-input" inputmode="numeric" placeholder="Max budget" aria-label="Maximum monthly rent"
+              value="${this.filters.priceMax && this.filters.priceMax < 50000 ? this.filters.priceMax : ''}"
+              oninput="PropertiesListPage.updateFilter('priceMax', parseInt(this.value.replace(/[^\\d]/g, '')) || 50000)" />
+          </label>
+          <div class="school" title="Measure walking time to">${Geo.schoolSelectHtml('PropertiesListPage.setSchool(this.value)')}</div>
+          <div class="type-chips" role="group" aria-label="Room type">
+            <button class="chip" data-type="" aria-pressed="${this.filters.type === ''}" onclick="PropertiesListPage.setType('')">Any type</button>
+            ${types.map(t => `<button class="chip" data-type="${escapeHtml(t)}" aria-pressed="${this.filters.type === t}" onclick="PropertiesListPage.setType(this.dataset.type)">${escapeHtml(t)}</button>`).join('')}
           </div>
-        ` : ''}
+          <span class="spacer"></span>
+          <select class="form-select sort" id="prop-sort" aria-label="Sort" onchange="PropertiesListPage.sort(this.value)">
+            ${[['distance', 'Closest to campus'], ['newest', 'Newest'], ['price-low', 'Lowest price'], ['price-high', 'Highest price'], ['rating', 'Top rated']]
+              .map(([v, l]) => `<option value="${v}" ${this.currentSort() === v ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+        </div>
 
-        <div class="properties-layout">
-          <!-- Filters Sidebar -->
-          <div class="properties-filters">
-            <div class="glass-card" style="padding:var(--space-5)">
-              <h3 style="font-size:var(--font-base);font-weight:700;margin-bottom:var(--space-5)">Filters</h3>
-
-              <div class="filter-section">
-                <div class="filter-section-title">Search</div>
-                <input type="text" class="form-input" placeholder="Search properties..."
-                  id="prop-search-input"
-                  value="${this.filters.search}" oninput="PropertiesListPage.updateFilter('search', this.value)" />
-              </div>
-
-              <div class="filter-section">
-                <div class="filter-section-title">Price Range</div>
-                <div class="filter-range">
-                  <input type="number" class="form-input" placeholder="Min" value="${this.filters.priceMin || ''}" style="width:48%"
-                    oninput="PropertiesListPage.updateFilter('priceMin', parseInt(this.value)||0)" />
-                  <span style="color:var(--text-muted)">—</span>
-                  <input type="number" class="form-input" placeholder="Max" value="${this.filters.priceMax === 50000 ? '' : this.filters.priceMax}" style="width:48%"
-                    oninput="PropertiesListPage.updateFilter('priceMax', parseInt(this.value)||50000)" />
-                </div>
-              </div>
-
-              <div class="filter-section">
-                <div class="filter-section-title">Room Type</div>
-                <div class="filter-chips">
-                  <span class="filter-chip ${this.filters.type === '' ? 'active' : ''}" onclick="PropertiesListPage.updateFilter('type', '')">All</span>
-                  ${types.map(t => `
-                    <span class="filter-chip ${this.filters.type === t ? 'active' : ''}" onclick="PropertiesListPage.updateFilter('type', '${t}')">${t}</span>
-                  `).join('')}
-                </div>
-              </div>
-
-              <div class="filter-section">
-                <div class="filter-section-title">Location</div>
-                <div class="filter-chips">
-                  <span class="filter-chip ${this.filters.location === '' ? 'active' : ''}" onclick="PropertiesListPage.updateFilter('location', '')">All</span>
-                  ${locations.map(l => `
-                    <span class="filter-chip ${this.filters.location === l ? 'active' : ''}" onclick="PropertiesListPage.updateFilter('location', '${l}')">${l}</span>
-                  `).join('')}
-                </div>
-              </div>
-
-              <button class="btn btn-secondary w-full" onclick="PropertiesListPage.clearFilters()">Clear All Filters</button>
-            </div>
-          </div>
-
-          <!-- Results -->
-          <div class="properties-results">
-              ${this.viewMode === 'map' ? `<div id="properties-map" class="rm-map rm-map-tall"></div>` : ''}
-              <div class="${this.viewMode === 'grid' ? 'properties-grid' : 'properties-list-view'}" id="properties-results-grid" style="${this.viewMode === 'map' ? 'display:none' : ''}">
-                ${properties.map((p, i) => this.renderPropertyCard(p, i, isLoggedIn)).join('')}
-                ${properties.length === 0 ? `
-                  <div class="empty-state">
-                    <div class="empty-state-icon">🏠</div>
-                    <h3>No Properties Found</h3>
-                    <p>Try adjusting your filters to see more results.</p>
-                  </div>
-                ` : ''}
-              </div>
-          </div>
+        <div class="listings-body ${this.viewMode === 'split' ? 'split' : ''}">
+          <div class="listing-grid" id="properties-results-grid">${this.renderCards(properties)}</div>
+          ${this.viewMode === 'split' ? '<div class="listings-map"><div id="properties-map" class="rm-map"></div></div>' : ''}
         </div>
       </div>
     `;
+  },
+
+  currentSort() {
+    return this.sortBy || (Geo.getSchool() ? 'distance' : 'newest');
+  },
+
+  countText(n) {
+    return n === 1 ? '1 room' : `${n} rooms`;
+  },
+
+  renderCards(properties) {
+    if (!properties.length) {
+      return `<div class="listing-empty"><h3>No rooms match these filters</h3><p>Raise your budget or pick another room type.</p>
+        <button class="btn btn-secondary" style="margin-top:14px" onclick="PropertiesListPage.clearFilters()">Clear filters</button></div>`;
+    }
+    const isLoggedIn = !!Auth.getCurrentUser();
+    return properties.map(p => this.renderPropertyCard(p, 0, isLoggedIn)).join('');
   },
 
   renderPropertyCard(p, i, isLoggedIn) {
-    const isFav = typeof FavoritesPage !== 'undefined' && FavoritesPage.isFavorite(p.id);
+    const user = Auth.getCurrentUser();
+    const isFav = typeof FavoritesPage !== 'undefined' && user && FavoritesPage.isFavorite(p.id);
     const isFull = p.availableSlots === 0;
-    const photo = p.photos && p.photos.length > 0 ? p.photos[0] : null;
-    const currentUser = Auth.getCurrentUser();
-    const hasApplied = currentUser && currentUser.role === 'tenant' &&
-      APPLICATIONS_DATA.some(a => a.tenantId === currentUser.id && a.propertyId === p.id);
+    const photo = p.photos && p.photos[0] ? API.fileUrl(p.photos[0]) : '';
+    const hasApplied = user && user.role === 'tenant' && APPLICATIONS_DATA.some(a => a.tenantId === user.id && a.propertyId === p.id);
+    const area = isLoggedIn ? p.address : p.location;
 
     return `
-      <div class="property-card animate-fade-in-up stagger-${(i % 6) + 1}" onclick="Router.navigate('/property/${p.id}')">
-        <div class="property-card-image" style="${photo ? `background-image:url('${API.fileUrl(photo)}');background-size:cover;background-position:center;` : ''}">
-          ${!photo ? '<div class="property-card-image-placeholder">🏠</div>' : ''}
-          <div class="property-card-badges">
-            ${p.verified ? '<span class="badge badge-primary">✓ Verified</span>' : ''}
-            ${isFull ? '<span class="badge badge-coral">Full</span>' : '<span class="badge badge-sky">Available</span>'}
-            ${hasApplied ? '<span class="badge badge-primary" style="background:rgba(0,212,170,0.9);color:#fff">✓ Applied</span>' : ''}
+      <article class="room-card" data-id="${p.id}" onclick="Router.navigate('/property/${p.id}')"
+        onmouseenter="PropertiesListPage.highlight('${p.id}', true)" onmouseleave="PropertiesListPage.highlight('${p.id}', false)">
+        <div class="photo" style="${photo ? `background-image:url('${escapeHtml(photo)}')` : ''}">
+          <div class="tags">
+            ${isFull ? '<span class="tag full">Full</span>' : ''}
+            ${p.verified ? '<span class="tag verified">Verified</span>' : ''}
+            ${hasApplied ? '<span class="tag">Applied</span>' : ''}
           </div>
-          ${isLoggedIn ? `
-            <button class="property-card-favorite ${isFav ? 'favorited' : ''}"
-              data-fav="${p.id}"
-              onclick="event.stopPropagation(); FavoritesPage.toggle('${p.id}'); this.textContent = FavoritesPage.isFavorite('${p.id}') ? '❤️' : '♡'; this.classList.toggle('favorited', FavoritesPage.isFavorite('${p.id}'))">${isFav ? '❤️' : '♡'}</button>
-          ` : `
-            <button class="property-card-favorite"
-              onclick="event.stopPropagation(); Toast.info('Login Required', 'Please log in to save favorites'); Router.navigate('/login')">♡</button>
-          `}
+          <button class="fav ${isFav ? 'on' : ''}" aria-label="${isFav ? 'Remove from saved' : 'Save room'}"
+            onclick="event.stopPropagation(); PropertiesListPage.toggleFav(this, '${p.id}')">${this.heart}</button>
         </div>
-        <div class="property-card-body">
-          <div class="property-card-price">₱${p.price.toLocaleString()} <span>/month</span></div>
-          <div class="property-card-title">${escapeHtml(p.title)}</div>
-          <div class="property-card-location">📍 ${escapeHtml(isLoggedIn ? p.address : (p.location + ' (Login to see full address)'))}</div>
-          <div class="property-card-features">
-            <span class="property-card-feature">🛏️ ${p.type}</span>
-            <span class="property-card-feature">👤 ${p.capacity} ${p.capacity > 1 ? 'pax' : 'person'}</span>
-            <span class="property-card-feature">⭐ ${p.rating}</span>
+        <div class="body">
+          <div class="row1">
+            <div class="title">${escapeHtml(p.title)}</div>
+            <div class="price">₱${p.price.toLocaleString()}<small>/mo</small></div>
           </div>
-          ${(() => { const d = Geo.distanceInfo(p); return d ? `<div class="distance-badge">📍 ${Geo.format(d.km)} to ${escapeHtml(d.school.short)}</div>` : ''; })()}
-          ${!isLoggedIn ? `<div style="margin-top:var(--space-2);font-size:var(--font-xs);color:var(--text-muted);padding:4px 8px;background:rgba(0,0,0,0.05);border-radius:var(--radius-sm)">🔒 Log in to view landlord & contact info</div>` : ''}
+          <div class="area">${escapeHtml(area)}</div>
+          ${Geo.walkHtml(p)}
         </div>
-      </div>
-    `;
+      </article>`;
   },
 
-  setView(mode) {
-    if (this.map) { this.map.remove(); this.map = null; }
-    this.viewMode = mode;
-    Router.refresh();
-  },
-
-  updateFilter(key, value) {
-    this.filters[key] = value;
-    clearTimeout(this._debounce);
-    this._debounce = setTimeout(() => this.updateResults(), 250);
+  toggleFav(btn, id) {
+    if (!Auth.getCurrentUser()) {
+      Toast.info('Log in to save rooms', 'Saved rooms stay on your account.');
+      Router.navigate('/login');
+      return;
+    }
+    FavoritesPage.toggle(id);
+    const on = FavoritesPage.isFavorite(id);
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-label', on ? 'Remove from saved' : 'Save room');
   },
 
   // Filters + sorting shared by the first render and live updates
@@ -179,8 +136,8 @@ const PropertiesListPage = {
     const isLandlord = user && user.role === 'landlord';
 
     let properties = isLandlord
-      ? PROPERTIES_DATA.filter(p => p.landlordId === user.id)          // landlords see all their own listings
-      : PROPERTIES_DATA.filter(p => p.availableSlots > 0 || isLoggedIn); // guests don't see full listings
+      ? PROPERTIES_DATA.filter(p => p.landlordId === user.id)
+      : PROPERTIES_DATA.filter(p => p.availableSlots > 0 || isLoggedIn);
 
     if (this.filters.search) {
       const q = this.filters.search.toLowerCase();
@@ -203,28 +160,24 @@ const PropertiesListPage = {
       'price-high': (a, b) => b.price - a.price,
       rating: (a, b) => (b.rating || 0) - (a.rating || 0),
     };
-    return [...properties].sort(sorters[this.sortBy] || sorters.newest);
+    return [...properties].sort(sorters[this.currentSort()] || sorters.newest);
   },
 
   updateResults() {
-    const isLoggedIn = !!Auth.getCurrentUser();
     const properties = this.getFiltered();
-
     const grid = document.getElementById('properties-results-grid');
     if (!grid) { Router.refresh(); return; }
-    grid.innerHTML = properties.map((p, i) => this.renderPropertyCard(p, i, isLoggedIn)).join('') ||
-      '<div class="empty-state"><div class="empty-state-icon">🏠</div><h3>No Properties Found</h3><p>Try adjusting your filters.</p></div>';
-    const countEl = document.querySelector('.properties-header p');
-    if (countEl) countEl.textContent = `${properties.length} properties found`;
-    if (this.viewMode === 'map') this.drawMap(properties);
+    grid.innerHTML = this.renderCards(properties);
+    const countEl = document.getElementById('result-count');
+    if (countEl) countEl.textContent = this.countText(properties.length);
+    if (this.viewMode === 'split') this.drawMap(properties);
   },
 
   afterRender() {
-    // Campus list may still be loading on first visit
     if (!Geo.universities.length) {
       Geo.load().then(list => { if (list.length && window.location.hash === '#/properties') Router.refresh(); });
     }
-    if (this.viewMode === 'map') this.drawMap(this.getFiltered());
+    if (this.viewMode === 'split') this.drawMap(this.getFiltered());
   },
 
   drawMap(properties) {
@@ -234,42 +187,75 @@ const PropertiesListPage = {
     const map = Geo.createMap(el, { zoom: 12, scrollWheelZoom: true });
     if (!map) return;
     this.map = map;
-    const isLoggedIn = !!Auth.getCurrentUser();
+    this.markers = {};
     const bounds = [];
 
     properties.filter(p => Geo.hasCoords(p)).forEach(p => {
-      const photo = p.photos && p.photos[0] ? API.fileUrl(p.photos[0]) : '';
-      const d = Geo.distanceInfo(p);
-      const popup = `<div class="rm-map-popup-card" onclick="Router.navigate('/property/${p.id}')">
-          ${photo ? `<div class="img" style="background-image:url('${escapeHtml(photo)}')"></div>` : ''}
-          <div class="price">₱${p.price.toLocaleString()}/mo</div>
-          <div style="font-weight:600">${escapeHtml(p.title)}</div>
-          <div style="color:var(--text-muted);font-size:12px">${escapeHtml(isLoggedIn ? p.address : p.location)}</div>
-          ${d ? `<div style="color:var(--accent-primary);font-size:12px;margin-top:2px">📍 ${Geo.format(d.km)} to ${escapeHtml(d.school.short)}</div>` : ''}
-        </div>`;
-      L.marker([p.lat, p.lng], { icon: Geo.pricePin(p.price) }).addTo(map).bindPopup(popup);
+      const marker = L.marker([p.lat, p.lng], { icon: Geo.pricePin(p.price), riseOnHover: true, title: p.title })
+        .addTo(map)
+        .on('click', () => Router.navigate('/property/' + p.id))
+        .on('mouseover', () => this.highlight(p.id, true, 'map'))
+        .on('mouseout', () => this.highlight(p.id, false, 'map'));
+      this.markers[p.id] = marker;
       bounds.push([p.lat, p.lng]);
     });
 
     const school = Geo.getSchool();
     if (school) {
-      L.marker([school.lat, school.lng], { icon: Geo.pin('school') }).addTo(map).bindPopup(`<strong>${escapeHtml(school.name)}</strong>`);
+      L.marker([school.lat, school.lng], { icon: Geo.pin('school'), zIndexOffset: 1000 }).addTo(map)
+        .bindTooltip(escapeHtml(school.name), { direction: 'top', offset: [0, -30] });
       bounds.push([school.lat, school.lng]);
     }
     if (bounds.length) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
   },
 
+  // Hovering a card lights its pin, and the other way round
+  highlight(id, on, from) {
+    const m = this.markers[id];
+    if (m && m.getElement()) {
+      const pin = m.getElement().querySelector('.rm-price-pin');
+      if (pin) pin.classList.toggle('hot', on);
+      m.setZIndexOffset(on ? 500 : 0);
+    }
+    if (from === 'map') {
+      const card = document.querySelector(`.room-card[data-id="${CSS.escape(id)}"]`);
+      if (card) card.classList.toggle('is-hot', on);
+    }
+  },
+
+  setView(mode) {
+    if (this.map) { this.map.remove(); this.map = null; }
+    this.viewMode = mode;
+    Router.refresh();
+  },
+
+  setType(type) {
+    this.filters.type = type;
+    document.querySelectorAll('.type-chips .chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.type === type)));
+    this.updateResults();
+  },
+
   setSchool(id) {
     Geo.setSchoolId(id);
-    if (id && this.sortBy === 'newest') this.sortBy = 'distance';
-    this.updateResults();
+    if (id && this.sortBy === 'newest') this.sortBy = null;
     const sel = document.getElementById('prop-sort');
-    if (sel) sel.value = this.sortBy;
+    if (sel) sel.value = this.currentSort();
+    const h1 = document.querySelector('.listings-head h1');
+    const school = Geo.getSchool();
+    const user = Auth.getCurrentUser();
+    if (h1 && !(user && user.role === 'landlord')) h1.textContent = school ? `Rooms near ${school.short}` : 'Rooms near campus';
+    this.updateResults();
+  },
+
+  updateFilter(key, value) {
+    this.filters[key] = value;
+    clearTimeout(this._debounce);
+    this._debounce = setTimeout(() => this.updateResults(), 200);
   },
 
   clearFilters() {
     this.filters = { search: '', priceMin: 0, priceMax: 50000, type: '', location: '', amenities: [] };
-    this.sortBy = 'newest';
+    this.sortBy = null;
     Router.refresh();
   },
 

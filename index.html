@@ -4,13 +4,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RoomMe — Smart Rental Management for Students</title>
+  <meta name="theme-color" content="#FFFFFF" />
+  <title>RoomMe: rooms near your campus</title>
   <meta name="description"
-    content="RoomMe is a web-based rental management platform for students, landlords, and administrators. Simplify housing search, rental management, and payments." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
-    rel="stylesheet" />
+    content="Find a room near your campus in Metro Manila. See the walk to class, chat with landlords and apply online." />
+  <link rel="preload" href="css/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="css/index.css" />
   <link rel="stylesheet" href="css/components.css" />
   <link rel="stylesheet" href="css/pages.css" />
@@ -20,6 +18,8 @@
   <!-- Leaflet (maps) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <!-- New look, loaded last so it wins -->
+  <link rel="stylesheet" href="css/theme.css" />
 
   <style>
     /* Upload zone component */

@@ -11,7 +11,7 @@
   left: 0;
   right: 0;
   height: 70px;
-  background: rgba(10, 14, 26, 0.85);
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--border-color);
@@ -72,7 +72,7 @@
 
 .navbar-link.active {
   color: var(--accent-primary);
-  background: rgba(0, 212, 170, 0.08);
+  background: rgba(31, 92, 75, 0.08);
 }
 
 .navbar-actions {
@@ -129,7 +129,7 @@
 }
 
 .navbar-avatar:hover {
-  box-shadow: 0 0 0 3px rgba(0, 212, 170, 0.3);
+  box-shadow: 0 0 0 3px rgba(31, 92, 75, 0.3);
 }
 
 .navbar-user-menu {
@@ -263,7 +263,7 @@
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(28, 38, 32, 0.45);
   backdrop-filter: blur(4px);
   z-index: var(--z-modal);
   display: flex;
@@ -377,7 +377,7 @@
 }
 
 .notification-item.unread {
-  background: rgba(0, 212, 170, 0.03);
+  background: rgba(31, 92, 75, 0.03);
 }
 
 .notification-item-icon {
