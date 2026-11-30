@@ -20,7 +20,10 @@ const LandingPage = {
               <p class="lp-sub">Every room is pinned next to your campus with the walking time worked out. Open a room to see the actual route to the gate.</p>
               <button class="btn btn-secondary" onclick="LandingPage.search()">Open the map</button>
             </div>
-            <div class="lp-walk-map"><div id="landing-map" class="rm-map"></div></div>
+            <div class="lp-walk-side">
+              <div class="lp-walk-map"><div id="landing-map" class="rm-map"></div></div>
+              <p class="lp-walk-cap" id="walk-cap" aria-live="polite" hidden></p>
+            </div>
           </div>
         </section>
 
@@ -223,9 +226,7 @@ const LandingPage = {
     this._schools = Geo.universities
       .map(u => ({ u, n: this.near(u, 0).length }))
       .sort((a, b) => a.u.short.localeCompare(b.u.short));
-    const withLogos = this._schools.filter(({ u }) => SchoolTheme.logos[u.id]);
-    el.innerHTML = `<div class="rm-wrap lp-pick-grid">
-      <div class="lp-pick-main">
+    el.innerHTML = `<div class="rm-wrap">
       <h1 class="lp-q" id="lp-q">Where do you study?</h1>
       <p class="lp-school-note">Pick your school and we'll show rooms you can walk to.</p>
       <div class="school-dd" id="school-dd">
@@ -244,23 +245,9 @@ const LandingPage = {
         <a href="#/properties">Browse every room</a>
         <a href="#/register">I'm a landlord</a>
       </div>
-      </div>
-      ${withLogos.length ? `<ul class="lp-logo-wall" aria-label="Or tap your school">
-        ${withLogos.map(({ u, n }) => `<li>
-          <button class="lp-logo" onclick="LandingPage.pick('${u.id}')" title="${escapeHtml(u.name)}"
-            aria-label="${escapeHtml(u.short)}${n ? `, ${n} room${n > 1 ? 's' : ''} nearby` : ''}">
-            <span class="lp-logo-img"><img src="${SchoolTheme.logos[u.id]}" alt="" loading="lazy" decoding="async" /></span>
-            <span class="lp-logo-name">${escapeHtml(this.logoLabel(u))}</span>
-          </button></li>`).join('')}
-      </ul>` : ''}
     </div>`;
     this.ddBind();
     if (open) this.ddOpen();
-  },
-
-  // Short label under a logo: "Mapúa Intramuros" → "Mapúa", but keep "UP Manila" vs "UP Diliman"
-  logoLabel(u) {
-    return u.id.startsWith('up-') ? u.short : u.short.replace(/ (Manila|Intramuros)$/, '');
   },
 
   // ─── School dropdown ───────────────────────────────────────────────────
@@ -439,10 +426,18 @@ const LandingPage = {
     const target = school || Geo.universities[0];
     if (!el || !target) return;
     const near = this.near(target, 0);
-    if (head) {
-      head.textContent = school && near[0]
-        ? `The closest room to ${school.short} is a ${Geo.walkMinutes(near[0].km)}-minute walk`
-        : 'See the walk before you visit';
+    if (head) head.textContent = 'See the walk before you visit';
+    // Under the map: how close the nearest room is to the school they picked
+    const cap = document.getElementById('walk-cap');
+    if (cap) {
+      if (school && near[0]) {
+        const mins = Geo.walkMinutes(near[0].km);
+        cap.innerHTML = `<span class="walk">${Geo.walkIcon}${mins} min</span>
+          The closest room to ${escapeHtml(school.short)} is a ${mins}-minute walk`;
+        cap.hidden = false;
+      } else {
+        cap.hidden = true;
+      }
     }
     if (!Geo.available()) return;
     // Repaints happen when live data replaces the snapshot; skip the map if nothing on it changed

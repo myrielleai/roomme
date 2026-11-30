@@ -322,49 +322,11 @@ a.report-target { text-decoration: underline; text-underline-offset: 3px; }
 .report-meta { font-size: 0.86rem; color: var(--muted); }
 .report-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
-/* ─── School logo wall (right side of "Where do you study?") ─────────────── */
-.lp-pick-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 470px); gap: 48px; align-items: center; }
-.lp-pick-main { min-width: 0; }
-.lp-logo-wall {
-  list-style: none; margin: 0; padding: 0;
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 18px 14px;
+/* Caption under the homepage map: nearest room to the chosen school */
+.lp-walk-side { min-width: 0; }
+.lp-walk-cap {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 16px; font-weight: 750; font-size: 1.1rem; color: var(--ink);
 }
-.lp-logo-wall li { width: calc(25% - 11px); }
-/* Offset every other column so the wall reads like stickers, not a table */
-.lp-logo-wall li:nth-child(4n+2), .lp-logo-wall li:nth-child(4n+4) { transform: translateY(26px); }
-.lp-logo {
-  width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px;
-  background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--on-hero, var(--ink));
-}
-.lp-logo-img {
-  width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--paper); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
-  transition: transform 120ms ease, box-shadow 120ms ease;
-}
-.lp-logo-img img { width: 70px; height: 70px; object-fit: contain; }
-.lp-logo-name { font-stretch: 75%; font-weight: 850; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.02em; line-height: 1.1; text-align: center; }
-.lp-logo:hover .lp-logo-img { transform: translate(-2px, -2px) rotate(-4deg); box-shadow: 6px 6px 0 var(--ink); }
-.lp-logo:active .lp-logo-img { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
-.lp-logo:focus-visible { outline: none; }
-.lp-logo:focus-visible .lp-logo-img { outline: 3px solid var(--ink); outline-offset: 3px; }
-
-@media (max-width: 1100px) {
-  .lp-pick-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 32px; }
-  .lp-logo-img { width: 76px; height: 76px; }
-  .lp-logo-img img { width: 58px; height: 58px; }
-}
-/* Phones and small tablets: logos become a scrollable strip under the links */
-@media (max-width: 860px) {
-  .lp-pick-grid { grid-template-columns: 1fr; gap: 28px; }
-  .lp-logo-wall {
-    display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 14px; overflow-x: auto; padding: 4px 6px 12px 2px;
-    scroll-snap-type: x mandatory; scrollbar-width: none;
-  }
-  .lp-logo-wall::-webkit-scrollbar { display: none; }
-  .lp-logo-wall li { width: auto; flex: none; scroll-snap-align: start; transform: none !important; }
-  .lp-logo { width: 72px; }
-  .lp-logo-img { width: 64px; height: 64px; box-shadow: 3px 3px 0 var(--ink); }
-  .lp-logo-img img { width: 48px; height: 48px; }
-  .lp-logo-name { font-size: 0.72rem; }
-}
-@media (prefers-reduced-motion: reduce) { .lp-logo-img { transition: none; } }
+.lp-walk-cap[hidden] { display: none; }
+.lp-walk-cap .walk { transform: rotate(-2deg); }
