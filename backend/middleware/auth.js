@@ -10,7 +10,7 @@ module.exports = function requireAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.id);
-    if (!user) return res.status(401).json({ error: 'User not found' });
+    if (!user || user.deactivated) return res.status(401).json({ error: 'This account no longer exists' });
     req.user = user;
     next();
   } catch (e) {

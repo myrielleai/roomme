@@ -11,7 +11,8 @@ const PropertyDetailPage = {
     const landlord = USERS_DATA.find(u => u.id === p.landlordId);
     const user = Auth.getCurrentUser();
     const photoUrls = (p.photos || []).map(url => API.fileUrl(url));
-    const hasApplied = user && user.role === 'tenant' && APPLICATIONS_DATA.some(a => a.tenantId === user.id && a.propertyId === p.id);
+    const myApp = user && user.role === 'tenant' ? APPLICATIONS_DATA.find(a => a.tenantId === user.id && a.propertyId === p.id && ['Pending','Approved','Moving Out'].includes(a.status)) : null;
+    const hasApplied = !!myApp;
     window.__galleryPhotos = photoUrls;
     window.__galleryPropId = p.id;
 
@@ -39,8 +40,11 @@ const PropertyDetailPage = {
     const primaryAction = isOwnListing ? '' :
       !user ? `<button class="btn btn-primary" onclick="Router.navigate('/login')">Log in to apply</button>` :
       user.role !== 'tenant' ? '' :
-      hasApplied ? `<div class="applied-note">You've applied. The landlord will reply in Messages.</div>
-                    <button class="btn btn-secondary" onclick="Router.navigate('/applications')">View your application</button>` :
+      hasApplied ? (myApp.status === 'Pending'
+        ? `<div class="applied-note">You've applied. The landlord will reply in Messages.</div>
+           <button class="btn btn-secondary" onclick="Router.navigate('/applications')">View your application</button>`
+        : `<div class="applied-note">${myApp.status === 'Moving Out' ? "You're moving out of this room." : 'You rent this room.'}</div>
+           <button class="btn btn-secondary" onclick="Router.navigate('/applications')">Manage your tenancy</button>`) :
       p.availableSlots === 0 ? `<button class="btn btn-secondary" disabled>No slots open right now</button>` :
       `<button class="btn btn-primary" onclick="PropertyDetailPage.apply('${p.id}')">Apply for this room</button>`;
 
@@ -122,6 +126,7 @@ const PropertyDetailPage = {
                 <div class="total"><dt>Due on move-in</dt><dd>₱${(p.price * 3).toLocaleString()}</dd></div>
               </dl>
               ${primaryAction}
+              ${isOwnListing ? this.ownerPanel(p) : ''}
               ${!isOwnListing && landlord ? `<button class="btn btn-secondary" onclick="PropertyDetailPage.messageLandlord('${landlord.id}')">Message ${escapeHtml(landlord.fullName.split(' ')[0])}</button>` : ''}
               ${landlord ? `
               <div class="host">
@@ -136,6 +141,83 @@ const PropertyDetailPage = {
         </div>
       </div>
     `;
+  },
+
+  // Controls a landlord sees on their own listing
+  ownerPanel(p) {
+    const tenants = APPLICATIONS_DATA.filter(a => a.propertyId === p.id && ['Approved', 'Moving Out'].includes(a.status)).length;
+    return `
+      <div class="applied-note" style="background:var(--sand);color:var(--ink-2)">
+        ${p.listed === false ? 'Hidden from search. Students can\'t find or apply for it.' : 'Listed. Students can find and apply.'}
+        ${tenants ? `<br>${tenants} tenant${tenants > 1 ? 's' : ''} live${tenants > 1 ? '' : 's'} here.` : ''}
+      </div>
+      <button class="btn btn-primary" onclick="PropertyDetailPage.editListing('${p.id}')">Edit details</button>
+      <button class="btn btn-secondary" onclick="PropertyDetailPage.setListed('${p.id}', ${p.listed === false})">${p.listed === false ? 'Show in search' : 'Hide from search'}</button>
+      <button class="btn btn-ghost" style="color:var(--rose)" onclick="PropertyDetailPage.deleteListing('${p.id}')">Delete listing</button>`;
+  },
+
+  editListing(id) {
+    const p = PROPERTIES_DATA.find(x => x.id === id);
+    if (!p) return;
+    Modal.show('Edit listing', `
+      <form onsubmit="event.preventDefault(); PropertyDetailPage.saveListing('${id}')" style="display:flex;flex-direction:column;gap:14px">
+        <div class="form-group"><label class="form-label" for="ed-title">Title</label>
+          <input class="form-input" id="ed-title" required maxlength="120" value="${escapeHtml(p.title)}" /></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+          <div class="form-group"><label class="form-label" for="ed-price">Monthly rent (₱)</label>
+            <input class="form-input" id="ed-price" type="number" min="1" required value="${p.price}" /></div>
+          <div class="form-group"><label class="form-label" for="ed-cap">Fits</label>
+            <input class="form-input" id="ed-cap" type="number" min="1" required value="${p.capacity}" /></div>
+          <div class="form-group"><label class="form-label" for="ed-slots">Open slots</label>
+            <input class="form-input" id="ed-slots" type="number" min="0" required value="${p.availableSlots}" /></div>
+        </div>
+        <div class="form-group"><label class="form-label" for="ed-desc">Description</label>
+          <textarea class="form-textarea" id="ed-desc" rows="4" maxlength="2000">${escapeHtml(p.description || '')}</textarea></div>
+        <p style="font-size:0.88rem;color:var(--muted)">A new price applies to rent bills created from now on.</p>
+        <button class="btn btn-primary" type="submit" id="ed-save">Save changes</button>
+      </form>`);
+  },
+
+  async saveListing(id) {
+    const btn = document.getElementById('ed-save');
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+    try {
+      await API.put(`/properties/${id}`, {
+        title: document.getElementById('ed-title').value.trim(),
+        price: Number(document.getElementById('ed-price').value),
+        capacity: Number(document.getElementById('ed-cap').value),
+        availableSlots: Number(document.getElementById('ed-slots').value),
+        description: document.getElementById('ed-desc').value.trim(),
+      });
+      Modal.close();
+      Toast.success('Listing updated', 'Students see the new details now.');
+      Router.refresh();
+    } catch (e) {
+      Toast.error("Couldn't save", e.message);
+      if (btn) { btn.disabled = false; btn.textContent = 'Save changes'; }
+    }
+  },
+
+  async setListed(id, listed) {
+    try {
+      await API.put(`/properties/${id}`, { listed });
+      Toast.success(listed ? 'Listing shown' : 'Listing hidden', listed ? 'Students can find and apply again.' : "Current tenants aren't affected.");
+      Router.refresh();
+    } catch (e) {
+      Toast.error("Couldn't update", e.message);
+    }
+  },
+
+  deleteListing(id) {
+    Modal.confirm('Delete this listing?', 'It disappears from RoomMe, and pending applicants are told it was taken down. Past payments and requests stay in your records.', async () => {
+      try {
+        await API.delete(`/properties/${id}`);
+        Toast.success('Listing deleted', 'It no longer appears on RoomMe.');
+        Router.navigate('/properties');
+      } catch (e) {
+        Toast.error("Couldn't delete", e.message);
+      }
+    }, 'Delete listing', true);
   },
 
   messageLandlord(landlordId) {
@@ -224,7 +306,7 @@ const PropertyDetailPage = {
     const user = Auth.getCurrentUser();
     if (!user) { Router.navigate('/login'); return; }
 
-    const existing = APPLICATIONS_DATA.find(a => a.tenantId === user.id && a.propertyId === propertyId);
+    const existing = APPLICATIONS_DATA.find(a => a.tenantId === user.id && a.propertyId === propertyId && ['Pending','Approved','Moving Out'].includes(a.status));
     if (existing) {
       Toast.warning('Already Applied', 'You have already applied for this property');
       return;

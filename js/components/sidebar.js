@@ -51,7 +51,6 @@ const Sidebar = {
           items: [
             { icon: '📊', label: 'Dashboard', route: '/dashboard' },
             { icon: '🔍', label: 'Browse Properties', route: '/properties' },
-            { icon: '👥', label: 'Roommate Match', route: '/roommates' },
             { icon: '❤️', label: 'Favorites', route: '/favorites', badge: favCount > 0 ? favCount : null },
           ]
         },

@@ -107,6 +107,13 @@ addColumnIfMissing('properties', 'lat', 'REAL');
 addColumnIfMissing('properties', 'lng', 'REAL');
 addColumnIfMissing('users', 'emailNotifications', 'INTEGER DEFAULT 1');
 addColumnIfMissing('users', 'payoutInfo', 'TEXT');
+addColumnIfMissing('users', 'deactivated', 'INTEGER DEFAULT 0');
+addColumnIfMissing('applications', 'moveInDate', 'TEXT');
+addColumnIfMissing('applications', 'moveOutDate', 'TEXT');
+addColumnIfMissing('applications', 'noticeBy', 'TEXT');
+addColumnIfMissing('applications', 'endedAt', 'TEXT');
+addColumnIfMissing('properties', 'listed', 'INTEGER DEFAULT 1');
+addColumnIfMissing('properties', 'deleted', 'INTEGER DEFAULT 0');
 db.exec('CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversationId, sentAt);');
 db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(userId, timestamp);');
 
@@ -174,36 +181,43 @@ function seed() {
     iP.run('p11','Executive Suite in Makati','500 Ayala Ave, Makati','Makati',28000,2,1,'2 Bedroom','Premium executive suite in Makati CBD.',JSON.stringify(['WiFi','Smart Home','Pool','Gym','Spa','Concierge']),JSON.stringify(['Professional tenants preferred']),JSON.stringify(['https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80','https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=800&q=80','https://images.unsplash.com/photo-1600566752355-35792bedcfea?w=800&q=80']),'u4',4.9,6,0,'Any','8.5 km',1,now);
     iP.run('p12','Eco-Friendly Stay near FEU','200 Nicanor Reyes St, Manila','Manila',5000,2,1,'Shared Room','Eco-conscious shared living near FEU.',JSON.stringify(['WiFi','Rooftop Garden','Solar Power','Bike Parking']),JSON.stringify(['Practice waste segregation']),JSON.stringify(['https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=800&q=80','https://images.unsplash.com/photo-1616137466211-f939a420be84?w=800&q=80','https://images.unsplash.com/photo-1562663474-6cbb3eaa4d14?w=800&q=80']),'u3',4.6,20,1,'Any','0.1 km',1,now);
 
-    const iA = db.prepare('INSERT OR IGNORE INTO applications VALUES (?,?,?,?,?,?,?,?)');
-    iA.run('app1','u1','p1','u3','Approved','Hi! I am a 3rd year UP student.',now,now);
-    iA.run('app2','u2','p3','u3','Approved','Interested in the 1BR condo. I can move in next week.',now,now);
-    iA.run('app3','u6','p2','u3','Rejected',"Hello! I'd like to apply.",now,now);
-    iA.run('app4','u7','p4','u3','Pending','Need affordable bedspace near UST.',now,now);
+    // Demo tenancies use dates relative to today so the sample data always makes sense:
+    // Maria moved in ~8 weeks ago (1st month rent paid, next rent due in a few days),
+    // James moved in ~3 weeks ago (move-in costs paid).
+    const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const monthAfter = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, Math.min(d.getUTCDate(), 28))); };
+    const rentLabel = d => 'Rent for ' + d.toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    const mariaIn = day(-55), jamesIn = day(-20);
+
+    const iA = db.prepare('INSERT OR IGNORE INTO applications (id, tenantId, propertyId, landlordId, status, message, submittedAt, updatedAt, moveInDate) VALUES (?,?,?,?,?,?,?,?,?)');
+    iA.run('app1','u1','p1','u3','Approved','Hi! I am a 3rd year UP student.',day(-62),day(-58),mariaIn);
+    iA.run('app2','u2','p3','u3','Approved','Interested in the 1BR condo. I can move in next week.',day(-27),day(-25),jamesIn);
+    iA.run('app3','u6','p2','u3','Rejected',"Hello! I'd like to apply.",day(-10),day(-8),null);
+    iA.run('app4','u7','p4','u3','Pending','Need affordable bedspace near UST.',day(-2),day(-2),null);
 
     const iPay = db.prepare('INSERT OR IGNORE INTO payments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
-    // Existing payments for u1 (Maria)
-    iPay.run('pay1','u1','p1','u3',8500,'January 2026','2026-01-05','2026-01-03','Paid','GCash','RCV-2026-001',null,now);
-    iPay.run('pay2','u1','p1','u3',8500,'February 2026','2026-02-05','2026-02-01','Paid','Bank Transfer','RCV-2026-002',null,now);
-    iPay.run('pay3','u1','p1','u3',8500,'March 2026','2026-03-05',null,'Pending',null,null,null,now);
-    
-    // New auto-generated move-in payments for u1 (Maria) - so Angela can see it in her dashboard
-    iPay.run('pay7','u1','p1','u3',8500,'1st Month Advance','2026-01-01','2025-12-28','Paid','Bank Transfer','RCV-2025-901',null,now);
-    iPay.run('pay8','u1','p1','u3',8500,'Security Deposit (Pt 1)','2026-01-01','2025-12-28','Paid','Bank Transfer','RCV-2025-902',null,now);
-    iPay.run('pay9','u1','p1','u3',8500,'Security Deposit (Pt 2)','2026-01-01','2025-12-28','Paid','Bank Transfer','RCV-2025-903',null,now);
-    
-    // New auto-generated move-in payments for recently approved u2
-    iPay.run('pay4','u2','p3','u3',15000,'1st Month Advance','2026-04-01','2026-03-25','Paid','GCash','RCV-2026-101',null,now);
-    iPay.run('pay5','u2','p3','u3',15000,'Security Deposit (Pt 1)','2026-04-01','2026-03-25','Paid','GCash','RCV-2026-102',null,now);
-    iPay.run('pay6','u2','p3','u3',15000,'Security Deposit (Pt 2)','2026-04-01','2026-03-25','Paid','GCash','RCV-2026-103',null,now);
+    // Maria: move-in costs, then 1st monthly rent paid; next month is generated automatically
+    iPay.run('pay7','u1','p1','u3',8500,'1st Month Advance',mariaIn,day(-57),'Paid','Bank Transfer','RCV-1001',null,now);
+    iPay.run('pay8','u1','p1','u3',8500,'Security Deposit (Pt 1)',mariaIn,day(-57),'Paid','Bank Transfer','RCV-1002',null,now);
+    iPay.run('pay9','u1','p1','u3',8500,'Security Deposit (Pt 2)',mariaIn,day(-57),'Paid','Bank Transfer','RCV-1003',null,now);
+    const m1 = monthAfter(mariaIn, 1);
+    iPay.run('pay1','u1','p1','u3',8500,rentLabel(m1),m1.toISOString().slice(0,10),day(-26),'Paid','GCash','RCV-1004',null,now);
+    // James: move-in costs paid
+    iPay.run('pay4','u2','p3','u3',15000,'1st Month Advance',jamesIn,day(-22),'Paid','GCash','RCV-1101',null,now);
+    iPay.run('pay5','u2','p3','u3',15000,'Security Deposit (Pt 1)',jamesIn,day(-22),'Paid','GCash','RCV-1102',null,now);
+    iPay.run('pay6','u2','p3','u3',15000,'Security Deposit (Pt 2)',jamesIn,day(-22),'Paid','GCash','RCV-1103',null,now);
+    // Rooms reflect who lives there
+    db.prepare("UPDATE properties SET availableSlots = 0, available = 0 WHERE id = 'p1'").run();
+    db.prepare("UPDATE properties SET availableSlots = 1 WHERE id = 'p3'").run();
 
     const iM = db.prepare('INSERT OR IGNORE INTO maintenance VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
-    iM.run('m1','u1','p1','Plumbing','Leaking Faucet','Bathroom faucet dripping.','Medium','In Progress','[]',JSON.stringify([{action:'Submitted',by:'Maria Santos',date:'2025-12-20',note:'Initial report'}]),'2025-12-20T10:00:00Z','2025-12-20T10:00:00Z');
-    iM.run('m2','u1','p1','Electrical','Flickering Lights','Ceiling lights flicker randomly.','High','Pending','[]',JSON.stringify([{action:'Submitted',by:'Maria Santos',date:'2026-01-10',note:'Started flickering'}]),'2026-01-10T09:00:00Z','2026-01-10T09:00:00Z');
+    iM.run('m1','u1','p1','Plumbing','Leaking Faucet','Bathroom faucet dripping.','Medium','In Progress','[]',JSON.stringify([{action:'Submitted',by:'Maria Santos',date:day(-30),note:'Initial report'},{action:'Started',by:'Angela Cruz',date:day(-28),note:'Plumber booked'}]),day(-30)+'T10:00:00Z',day(-28)+'T10:00:00Z');
+    iM.run('m2','u1','p1','Electrical','Flickering Lights','Ceiling lights flicker randomly.','High','Pending','[]',JSON.stringify([{action:'Submitted',by:'Maria Santos',date:day(-3),note:'Started flickering'}]),day(-3)+'T09:00:00Z',day(-3)+'T09:00:00Z');
 
 
 
     const iN = db.prepare('INSERT INTO notifications VALUES (?,?,?,?,?,?,?,?,?,?)');
-    iN.run('n1','u1','payment','✅','rgba(0,212,170,0.1)','Payment Received','Your payment of ₱8,500 for January 2026 has been confirmed.','/payments',0,now);
+    iN.run('n1','u1','payment','✅','rgba(0,212,170,0.1)','Payment Received','Your rent payment of ₱8,500 has been confirmed.','/payments',0,now);
     iN.run('n2','u1','application','📋','rgba(99,102,241,0.1)','Application Approved!','Your application for Modern Studio near UP Campus has been approved!','/applications',0,now);
     iN.run('n3','u2','application','📋','rgba(245,158,11,0.1)','Application Under Review','Your application is being reviewed.','/applications',0,now);
 
@@ -223,6 +237,8 @@ function seed() {
 
 seed();
 ensureAdmin();
+// Tenancies approved before move-in dates existed: treat the approval day as move-in
+db.prepare("UPDATE applications SET moveInDate = substr(updatedAt, 1, 10) WHERE moveInDate IS NULL AND status IN ('Approved','Moving Out')").run();
 
 module.exports = db;
 module.exports.usingTurso = usingTurso;

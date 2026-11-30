@@ -125,7 +125,9 @@ const Router = {
       window.scrollTo(0, 0);
       return;
     } else if (hash === '/roommates') {
-      html = RoommatesPage.render();
+      // Roommate matching was removed; old links land on the dashboard
+      this.navigate('/dashboard');
+      return;
     } else if (hash === '/maintenance') {
       html = MaintenancePage.render();
     } else if (hash === '/payments') {

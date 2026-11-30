@@ -1,111 +1,201 @@
-// Applications Page
+// Applications & tenancies — from applying, to living there, to moving out
 const ApplicationsPage = {
-  currentFilter: 'All',
+  currentFilter: 'Current',
+
+  // How each status reads, and which group it belongs to
+  STATUS: {
+    'Pending':    { label: 'Waiting for landlord', tone: 'amber',     group: 'Pending' },
+    'Approved':   { label: 'Renting',              tone: 'primary',   group: 'Current' },
+    'Moving Out': { label: 'Moving out',           tone: 'amber',     group: 'Current' },
+    'Ended':      { label: 'Moved out',            tone: 'secondary', group: 'Past' },
+    'Rejected':   { label: 'Not accepted',         tone: 'coral',     group: 'Past' },
+    'Withdrawn':  { label: 'Withdrawn',            tone: 'secondary', group: 'Past' },
+  },
+
+  fmtDate(d) {
+    if (!d) return '';
+    const iso = d.length === 10 ? d + 'T00:00:00' : d;
+    return new Date(iso).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+  },
 
   render() {
     const user = Auth.getCurrentUser();
     if (!user) return '';
     const isTenant = user.role === 'tenant';
-    let apps = isTenant
+    const apps = (isTenant
       ? APPLICATIONS_DATA.filter(a => a.tenantId === user.id)
-      : APPLICATIONS_DATA.filter(a => a.landlordId === user.id);
-    apps.sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt));
+      : APPLICATIONS_DATA.filter(a => a.landlordId === user.id))
+      .sort((a, b) => new Date(b.updatedAt || b.submittedAt) - new Date(a.updatedAt || a.submittedAt));
 
-    const filtered = this.currentFilter === 'All' ? apps : apps.filter(a => a.status === this.currentFilter);
-
-    const counts = {
-      All: apps.length,
-      Pending: apps.filter(a => a.status === 'Pending').length,
-      Approved: apps.filter(a => a.status === 'Approved').length,
-      Rejected: apps.filter(a => a.status === 'Rejected').length
-    };
+    const groupOf = a => (this.STATUS[a.status] || this.STATUS.Pending).group;
+    const counts = { Pending: 0, Current: 0, Past: 0 };
+    apps.forEach(a => counts[groupOf(a)]++);
+    if (!counts[this.currentFilter] && this._autoPicked !== true) {
+      this.currentFilter = counts.Current ? 'Current' : counts.Pending ? 'Pending' : 'Past';
+      this._autoPicked = true;
+    }
+    const shown = apps.filter(a => groupOf(a) === this.currentFilter);
+    const labels = isTenant
+      ? { Pending: 'Applied', Current: 'Your room', Past: 'Past' }
+      : { Pending: 'To review', Current: 'Tenants', Past: 'Past' };
 
     return `
       <div class="applications-page page-transition">
         <div class="dashboard-page-header">
           <div>
-            <h1 class="dashboard-page-title">${isTenant ? 'My Applications' : 'Tenant Applications'}</h1>
-            <p class="dashboard-page-subtitle">${apps.length} total applications</p>
+            <h1 class="dashboard-page-title">${isTenant ? 'Applications and your room' : 'Applications and tenants'}</h1>
+            <p class="dashboard-page-subtitle">${isTenant ? 'Track applications, and give notice when you move out.' : 'Review applicants, and confirm when tenants move out.'}</p>
           </div>
         </div>
-        <div style="display:flex;gap:var(--space-2);margin-bottom:var(--space-6);flex-wrap:wrap">
-          ${['All', 'Pending', 'Approved', 'Rejected'].map(f => `
-            <span class="filter-chip ${this.currentFilter === f ? 'active' : ''}" 
-              onclick="ApplicationsPage.filterBy('${f}')">
-              ${f === 'All' ? '📋' : f === 'Pending' ? '⏳' : f === 'Approved' ? '✅' : '❌'} ${f} (${counts[f]})
-            </span>
+        <div class="type-chips" role="group" aria-label="Show" style="margin-bottom:var(--space-6)">
+          ${['Pending', 'Current', 'Past'].map(f => `
+            <button class="chip" aria-pressed="${this.currentFilter === f}" onclick="ApplicationsPage.filterBy('${f}')">${labels[f]} (${counts[f]})</button>
           `).join('')}
         </div>
-        <div id="applications-list">
-          ${filtered.map(app => {
-            const property = PROPERTIES_DATA.find(p => p.id === app.propertyId);
-            const other = isTenant ? USERS_DATA.find(u => u.id === app.landlordId) : USERS_DATA.find(u => u.id === app.tenantId);
-            return `
-              <div class="application-card" data-status="${app.status}">
-                <div class="application-property-img">🏠</div>
-                <div class="application-info">
-                  <h3>${property ? property.title : 'Property'}</h3>
-                  <p>${isTenant ? 'Landlord' : 'Applicant'}: ${other ? other.fullName : 'Unknown'}</p>
-                  <p style="margin-top:var(--space-2);font-style:italic;color:var(--text-muted)">"${app.message ? app.message.substring(0, 80) + '...' : 'No message'}"</p>
-                  <div class="application-meta">
-                    <span>📅 ${new Date(app.submittedAt).toLocaleDateString()}</span>
-                    <span class="badge badge-${app.status==='Approved'?'primary':app.status==='Rejected'?'coral':'amber'}">${app.status}</span>
-                  </div>
-                </div>
-                <div class="application-actions">
-                  ${!isTenant && app.status === 'Pending' ? `
-                    <button class="btn btn-primary btn-sm" onclick="ApplicationsPage.update('${app.id}','Approved')">Accept</button>
-                    <button class="btn btn-danger btn-sm" onclick="ApplicationsPage.update('${app.id}','Rejected')">Reject</button>
-                  ` : ''}
-                  ${isTenant && app.status === 'Pending' ? `
-                    <button class="btn btn-danger btn-sm" onclick="ApplicationsPage.withdraw('${app.id}')">Withdraw</button>
-                  ` : ''}
-                  ${app.status !== 'Pending' ? `
-                    <button class="btn btn-secondary btn-sm" onclick="ApplicationsPage.messageUser('${isTenant ? app.landlordId : app.tenantId}')">Message ${isTenant ? 'Landlord' : 'Applicant'}</button>
-                  ` : ''}
-                  <button class="btn btn-ghost btn-sm" onclick="Router.navigate('/property/${app.propertyId}')">View</button>
-                </div>
-              </div>`;
-          }).join('')}
-          ${filtered.length === 0 ? '<div class="empty-state"><div class="empty-state-icon">📋</div><h3>No Applications</h3><p>No ${this.currentFilter === "All" ? "" : this.currentFilter.toLowerCase() + " "}applications found.</p></div>' : ''}
+        <div id="applications-list" style="display:flex;flex-direction:column;gap:12px">
+          ${shown.map(app => this.renderCard(app, user, isTenant)).join('')}
+          ${shown.length === 0 ? this.emptyState(isTenant) : ''}
         </div>
       </div>`;
   },
 
-  filterBy(status) {
-    this.currentFilter = status;
+  emptyState(isTenant) {
+    const msg = {
+      Pending: isTenant ? ['No pending applications', 'Find a room and apply. Landlords usually reply within a few days.'] : ['Nothing to review', 'New applications for your rooms show up here.'],
+      Current: isTenant ? ["You're not renting yet", 'Once a landlord accepts you, your room shows up here.'] : ['No tenants right now', 'Accepted applicants show up here once they move in.'],
+      Past: ['Nothing here yet', 'Finished, withdrawn and declined applications are kept here.'],
+    }[this.currentFilter];
+    return `<div class="empty-state"><h3>${msg[0]}</h3><p>${msg[1]}</p>
+      ${isTenant && this.currentFilter !== 'Past' ? '<button class="btn btn-primary" style="margin-top:14px" onclick="Router.navigate(\'/properties\')">Find a room</button>' : ''}</div>`;
+  },
+
+  renderCard(app, user, isTenant) {
+    const property = app.property || PROPERTIES_DATA.find(p => p.id === app.propertyId);
+    const other = USERS_DATA.find(u => u.id === (isTenant ? app.landlordId : app.tenantId)) || (isTenant ? null : app.tenant);
+    const st = this.STATUS[app.status] || { label: app.status, tone: 'secondary' };
+    const otherName = other ? escapeHtml(other.fullName) : (isTenant ? 'Landlord' : 'Applicant');
+    const first = other ? escapeHtml(other.fullName.split(' ')[0]) : '';
+
+    const dates = [];
+    if (app.status === 'Pending') dates.push(`Applied ${this.fmtDate(app.submittedAt)}`);
+    if (app.moveInDate && ['Approved', 'Moving Out', 'Ended'].includes(app.status)) dates.push(`Move-in ${this.fmtDate(app.moveInDate)}`);
+    if (app.moveOutDate && ['Moving Out', 'Ended'].includes(app.status)) dates.push(`Move-out ${this.fmtDate(app.moveOutDate)}`);
+
+    let note = '';
+    if (app.status === 'Moving Out') {
+      const byMe = app.noticeBy === user.id;
+      note = byMe
+        ? `You gave notice. ${isTenant ? `${first || 'Your landlord'} confirms once you've moved out.` : 'Confirm once they\'ve moved out.'}`
+        : `${otherName} gave notice to end the tenancy on ${this.fmtDate(app.moveOutDate)}.`;
+    }
+
+    const btn = (cls, label, js) => `<button class="btn ${cls} btn-sm" onclick="${js}">${label}</button>`;
+    const actions = [];
+    if (app.status === 'Pending' && !isTenant) {
+      actions.push(btn('btn-primary', 'Accept', `ApplicationsPage.update('${app.id}','Approved')`));
+      actions.push(btn('btn-secondary', 'Decline', `ApplicationsPage.update('${app.id}','Rejected')`));
+    }
+    if (app.status === 'Pending' && isTenant) actions.push(btn('btn-secondary', 'Withdraw', `ApplicationsPage.withdraw('${app.id}')`));
+    if (app.status === 'Approved') actions.push(btn('btn-secondary', isTenant ? 'Give move-out notice' : 'End tenancy', `ApplicationsPage.moveOut('${app.id}')`));
+    if (app.status === 'Moving Out' && app.noticeBy === user.id) actions.push(btn('btn-secondary', 'Cancel notice', `ApplicationsPage.cancelNotice('${app.id}')`));
+    if (['Approved', 'Moving Out'].includes(app.status) && !isTenant) actions.push(btn('btn-primary', 'Confirm moved out', `ApplicationsPage.confirmEnd('${app.id}')`));
+    if (isTenant && ['Ended', 'Rejected', 'Withdrawn'].includes(app.status)) actions.push(btn('btn-ghost', 'Apply again', `Router.navigate('/property/${app.propertyId}')`));
+    if (other && !other.deactivated) actions.push(btn('btn-ghost', `Message ${first}`, `ApplicationsPage.messageUser('${isTenant ? app.landlordId : app.tenantId}')`));
+
+    return `
+      <article class="glass-card" data-status="${app.status}" style="display:flex;gap:18px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap">
+        <div style="min-width:0;flex:1 1 320px">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <h3 style="font-size:1.08rem;font-weight:700">${property ? escapeHtml(property.title) : 'Room'}</h3>
+            <span class="badge badge-${st.tone}">${st.label}</span>
+          </div>
+          <p style="color:var(--ink-2);margin-top:4px">${isTenant ? 'Landlord' : 'Student'}: ${otherName}${!isTenant && other && other.university ? `, ${escapeHtml(other.university)}` : ''}</p>
+          ${dates.length ? `<p style="color:var(--muted);font-size:0.9rem;margin-top:4px">${dates.join('&ensp;/&ensp;')}</p>` : ''}
+          ${note ? `<p style="margin-top:10px;background:var(--mango-soft);color:#5E4300;border-radius:8px;padding:8px 12px;font-size:0.92rem">${note}</p>` : ''}
+          ${app.message && app.status === 'Pending' ? `<p style="margin-top:10px;color:var(--ink-2);font-size:0.93rem">“${escapeHtml(app.message.slice(0, 160))}${app.message.length > 160 ? '…' : ''}”</p>` : ''}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          ${actions.join('')}
+          ${property ? btn('btn-ghost', 'View room', `Router.navigate('/property/${app.propertyId}')`) : ''}
+        </div>
+      </article>`;
+  },
+
+  filterBy(group) {
+    this.currentFilter = group;
+    this._autoPicked = true;
     Router.refresh();
   },
 
-  async update(appId, status) {
+  async run(promise, okTitle, okText) {
     try {
-      await API.put(`/applications/${appId}`, { status });
-      Toast.success('Application ' + status, 'Application has been ' + status.toLowerCase());
+      await promise;
+      Toast.success(okTitle, okText);
       Router.refresh();
     } catch (e) {
-      Toast.error('Update Failed', e.message);
+      Toast.error("That didn't work", e.message);
     }
   },
 
-  async withdraw(appId) {
-    Modal.confirm('Withdraw Application', 'Are you sure you want to withdraw this application?', async () => {
-      try {
-        await API.delete(`/applications/${appId}`);
-        Toast.success('Application Withdrawn', 'Your application has been canceled');
-        Router.refresh();
-      } catch (e) {
-        Toast.error('Withdraw Failed', e.message);
-      }
-    });
+  update(appId, status) {
+    this.run(API.put(`/applications/${appId}`, { status }),
+      status === 'Approved' ? 'Application accepted' : 'Application declined',
+      status === 'Approved' ? 'The student was notified and their move-in payments were created.' : 'The student was notified.');
+  },
+
+  withdraw(appId) {
+    Modal.confirm('Withdraw application?', 'The landlord will no longer see it. You can apply again later.', () =>
+      this.run(API.delete(`/applications/${appId}`), 'Application withdrawn', 'You can apply again any time.'), 'Withdraw', true);
+  },
+
+  moveOut(appId) {
+    const user = Auth.getCurrentUser();
+    const isTenant = user.role === 'tenant';
+    const minDate = new Date().toISOString().slice(0, 10);
+    const suggested = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    Modal.show(isTenant ? 'Give move-out notice' : 'End this tenancy', `
+      <form onsubmit="event.preventDefault(); ApplicationsPage.submitMoveOut('${appId}')" style="display:flex;flex-direction:column;gap:16px">
+        <p style="color:var(--ink-2)">${isTenant
+          ? 'Pick your last day in the room. Your landlord is notified, and rent after that day is cancelled. Most landlords expect 30 days\' notice.'
+          : 'Pick the tenant\'s last day. They\'re notified straight away, and rent after that day is cancelled.'}</p>
+        <div class="form-group">
+          <label class="form-label" for="moveout-date">Last day</label>
+          <input class="form-input" type="date" id="moveout-date" min="${minDate}" value="${suggested}" required />
+        </div>
+        <button type="submit" class="btn btn-primary" id="moveout-submit">${isTenant ? 'Send notice' : 'Set move-out date'}</button>
+      </form>`);
+  },
+
+  async submitMoveOut(appId) {
+    const date = document.getElementById('moveout-date').value;
+    const btn = document.getElementById('moveout-submit');
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+    try {
+      await API.post(`/applications/${appId}/move-out`, { date });
+      Modal.close();
+      Toast.success('Notice sent', `Move-out set for ${this.fmtDate(date)}.`);
+      Router.refresh();
+    } catch (e) {
+      Toast.error('Notice not sent', e.message);
+      if (btn) { btn.disabled = false; btn.textContent = 'Try again'; }
+    }
+  },
+
+  cancelNotice(appId) {
+    Modal.confirm('Cancel move-out notice?', 'The tenancy continues as before, and monthly rent resumes.', () =>
+      this.run(API.post(`/applications/${appId}/cancel-move-out`, {}), 'Notice cancelled', 'The tenancy continues.'), 'Cancel notice');
+  },
+
+  confirmEnd(appId) {
+    Modal.confirm('Confirm they have moved out?', 'This ends the tenancy, frees up the slot for new applicants, and cancels any rent after their last day. Settle the deposit with them in Messages.', () =>
+      this.run(API.post(`/applications/${appId}/end`, {}), 'Tenancy ended', 'The slot is open for new applicants again.'), 'Confirm moved out');
   },
 
   async messageUser(userId) {
     try {
       const res = await API.post('/messages/conversations', { otherUserId: userId });
+      MessagesPage.activeConversation = res.conversationId;
       Router.navigate('/messages');
-      setTimeout(() => {
-        if (typeof MessagesPage !== 'undefined' && MessagesPage.selectConversation) MessagesPage.selectConversation(res.conversationId);
-      }, 400);
     } catch (e) {
       Toast.error('Error', 'Could not start conversation: ' + e.message);
     }

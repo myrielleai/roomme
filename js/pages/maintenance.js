@@ -60,7 +60,7 @@ const MaintenancePage = {
                     </div>
                     <div style="display:flex;align-items:center;gap:var(--space-3)">
                       <span class="badge badge-${req.priority === 'High' ? 'coral' : req.priority === 'Medium' ? 'amber' : 'sky'}">${req.priority}</span>
-                      <span class="badge badge-${req.status === 'Completed' ? 'primary' : req.status === 'Pending' ? 'amber' : 'sky'}">${req.status}</span>
+                      <span class="badge badge-${req.status === 'Completed' ? 'primary' : req.status === 'Pending' ? 'amber' : req.status === 'Cancelled' ? 'secondary' : 'sky'}">${req.status}</span>
                     </div>
                   </div>
                   <p class="maintenance-item-desc">${req.description}</p>
@@ -77,6 +77,8 @@ const MaintenancePage = {
                       ${!isTenant && req.status === 'In Progress' ? `
                         <button class="btn btn-primary btn-sm" onclick="MaintenancePage.updateStatus('${req.id}', 'Completed')">Resolve</button>
                       ` : ''}
+                      ${isTenant && req.status === 'Pending' ? `<button class="btn btn-ghost btn-sm" onclick="MaintenancePage.cancelRequest('${req.id}')">Cancel request</button>` : ''}
+                      ${isTenant && req.status === 'Completed' ? `<button class="btn btn-secondary btn-sm" onclick="MaintenancePage.reopen('${req.id}')">Still not fixed</button>` : ''}
                       <button class="btn btn-ghost btn-sm" onclick="MaintenancePage.showTimeline('${req.id}')">Timeline</button>
                     </div>
                   </div>
@@ -98,7 +100,7 @@ const MaintenancePage = {
   },
 
   showNewRequest() {
-    Modal.show('Submit Maintenance Request', `
+    Modal.show('Report a problem', `
       <form onsubmit="MaintenancePage.submitRequest(event)" style="display:flex;flex-direction:column;gap:var(--space-4)">
         <div class="form-group">
           <label class="form-label">Category</label>
@@ -139,7 +141,7 @@ const MaintenancePage = {
             <button type="button" class="btn btn-secondary btn-sm" style="margin-top:0.5rem" onclick="event.stopPropagation();document.getElementById('maint-photo').click()">Choose Files</button>
           </div>
         </div>
-        <button type="submit" class="btn btn-primary w-full">Submit Maintenance Request</button>
+        <button type="submit" class="btn btn-primary w-full">Send request</button>
       </form>
     `);
   },
@@ -155,9 +157,12 @@ const MaintenancePage = {
     e.preventDefault();
     const user = Auth.getCurrentUser();
 
-    // Default to 'p1' for demo if they don't have an approved app
-    const myApps = APPLICATIONS_DATA.filter(a => a.tenantId === user.id && a.status === 'Approved');
-    const propertyId = myApps.length > 0 ? myApps[0].propertyId : 'p1';
+    const myApps = APPLICATIONS_DATA.filter(a => a.tenantId === user.id && (a.status === 'Approved' || a.status === 'Moving Out'));
+    if (!myApps.length) {
+      Toast.error('No room to report for', 'You can report problems once you rent a room on RoomMe.');
+      return;
+    }
+    const propertyId = myApps[0].propertyId;
 
     const fd = new FormData();
     fd.append('propertyId', propertyId);
@@ -180,6 +185,33 @@ const MaintenancePage = {
       Router.refresh();
     } catch (error) {
       Toast.error('Submission Failed', error.message);
+    }
+  },
+
+  cancelRequest(reqId) {
+    Modal.confirm('Cancel this request?', "Your landlord is told you don't need it anymore.", () => this.updateStatus(reqId, 'Cancelled'), 'Cancel request', true);
+  },
+
+  reopen(reqId) {
+    Modal.show('Still not fixed?', `
+      <form onsubmit="event.preventDefault(); MaintenancePage.submitReopen('${reqId}')" style="display:flex;flex-direction:column;gap:14px">
+        <div class="form-group">
+          <label class="form-label" for="reopen-note">What's still wrong?</label>
+          <textarea class="form-textarea" id="reopen-note" rows="3" maxlength="500" required placeholder="e.g. The faucet still drips at night"></textarea>
+        </div>
+        <button class="btn btn-primary" type="submit">Reopen request</button>
+      </form>`);
+  },
+
+  async submitReopen(reqId) {
+    const note = document.getElementById('reopen-note').value.trim();
+    try {
+      await API.put(`/maintenance/${reqId}`, { status: 'Pending', note });
+      Modal.close();
+      Toast.success('Request reopened', 'Your landlord was notified.');
+      Router.refresh();
+    } catch (e) {
+      Toast.error("Couldn't reopen", e.message);
     }
   },
 

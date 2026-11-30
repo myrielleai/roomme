@@ -91,12 +91,12 @@ router.post('/conversations', requireAuth, (req, res) => {
     WHERE (user1Id = ? AND user2Id = ?) OR (user1Id = ? AND user2Id = ?)
   `).get(req.user.id, otherUserId, otherUserId, req.user.id);
 
-  if (existing) return res.json({ conversationId: existing.id });
+  if (existing) return res.json({ conversationId: existing.id, created: false });
 
   const id = 'conv_' + uuid();
   const now = new Date().toISOString();
   db.prepare('INSERT INTO conversations VALUES (?,?,?,?,?,?)').run(id, req.user.id, otherUserId, null, now, now);
-  res.status(201).json({ conversationId: id });
+  res.status(201).json({ conversationId: id, created: true });
 });
 
 // POST /api/messages/:conversationId — Send a message

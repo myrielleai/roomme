@@ -102,7 +102,7 @@ router.post('/verify-email', (req, res) => {
 router.post('/login', (req, res) => {
   const { email, password } = req.body;
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-  if (!user) return res.status(401).json({ error: 'Invalid email or password' });
+  if (!user || user.deactivated) return res.status(401).json({ error: 'Invalid email or password' });
   if (!bcrypt.compareSync(password, user.passwordHash)) {
     return res.status(401).json({ error: 'Invalid email or password' });
   }

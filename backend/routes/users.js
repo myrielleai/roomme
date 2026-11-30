@@ -5,6 +5,7 @@ const { v4: uuid } = require('uuid');
 const db = require('../database');
 const requireAuth = require('../middleware/auth');
 const { createNotification, notifyAdmins } = require('../services/notify');
+const { hasActiveTenancy } = require('../services/tenancy');
 
 const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
@@ -27,7 +28,8 @@ router.get('/me', requireAuth, (req, res) => {
 
 // PUT /api/users/me
 router.put('/me', requireAuth, (req, res) => {
-  const { fullName, phone, university, yearLevel, lifestyle } = req.body;
+  const { fullName, phone, university, yearLevel } = req.body;
+  const lifestyle = null; // roommate preferences were removed
   // Changing the login email needs a re-verification flow that doesn't exist yet
   if (req.body.email && req.body.email.trim().toLowerCase() !== String(req.user.email).toLowerCase()) {
     return res.status(400).json({ error: "Email can't be changed yet. Contact support if you need to." });
@@ -85,14 +87,13 @@ function publicProfile(u) {
     university: s.university, yearLevel: s.yearLevel, verificationBadge: s.verificationBadge,
     verified: s.verified, createdAt: s.createdAt,
   };
-  if (s.role === 'tenant') pub.lifestyle = s.lifestyle;          // needed for roommate matching
   if (s.role === 'landlord') pub.payoutInfo = s.payoutInfo || ''; // how tenants pay this landlord
   return pub;
 }
 
 // GET /api/users — admins get full records; everyone else gets public profiles only
 router.get('/', requireAuth, (req, res) => {
-  const rows = db.prepare('SELECT * FROM users').all();
+  const rows = db.prepare('SELECT * FROM users').all().filter(u => !u.deactivated || req.user.role === 'admin');
   res.json(req.user.role === 'admin' ? rows.map(sanitizeUser) : rows.map(u => u.id === req.user.id ? sanitizeUser(u) : publicProfile(u)));
 });
 
@@ -108,10 +109,46 @@ router.put('/:id/verify', requireAuth, (req, res) => {
   res.json(sanitizeUser(user));
 });
 
-// DELETE /api/users/:id — Admin only
+// Remove a person from RoomMe. Payments, messages and listings they were part of stay
+// (other people need that history), but their personal details are wiped.
+function deactivate(userId) {
+  const now = new Date().toISOString();
+  db.prepare(`UPDATE users SET fullName = 'Deleted user', email = ?, phone = NULL, photo = NULL, avatar = '–',
+    university = NULL, yearLevel = NULL, lifestyle = '{}', payoutInfo = NULL, passwordHash = ?, otp = NULL,
+    otpExpiry = NULL, deactivated = 1 WHERE id = ?`)
+    .run(`deleted-${userId}@deleted.roomme`, 'x' + require('crypto').randomBytes(16).toString('hex'), userId);
+  db.prepare('DELETE FROM documents WHERE userId = ?').run(userId);
+  db.prepare('DELETE FROM favorites WHERE userId = ?').run(userId);
+  db.prepare('DELETE FROM notifications WHERE userId = ?').run(userId);
+  db.prepare("UPDATE applications SET status = 'Withdrawn', updatedAt = ? WHERE tenantId = ? AND status = 'Pending'").run(now, userId);
+  db.prepare("UPDATE applications SET status = 'Rejected', updatedAt = ? WHERE landlordId = ? AND status = 'Pending'").run(now, userId);
+  db.prepare('UPDATE properties SET listed = 0, deleted = 1 WHERE landlordId = ?').run(userId);
+}
+
+// DELETE /api/users/me { password } — delete your own account
+router.delete('/me', requireAuth, (req, res) => {
+  const bcrypt = require('bcryptjs');
+  if (!req.body || !req.body.password || !bcrypt.compareSync(req.body.password, req.user.passwordHash)) {
+    return res.status(400).json({ error: 'Enter your current password to delete your account' });
+  }
+  if (req.user.role === 'admin') return res.status(400).json({ error: 'Admin accounts can\'t be deleted here' });
+  if (hasActiveTenancy(req.user.id)) {
+    return res.status(409).json({ error: req.user.role === 'landlord'
+      ? 'You still have tenants. End their tenancies before deleting your account.'
+      : 'You still rent a room. Give move-out notice and wait for your landlord to confirm first.' });
+  }
+  deactivate(req.user.id);
+  res.json({ success: true });
+});
+
+// DELETE /api/users/:id — Admin removes an account (same rules as deleting your own)
 router.delete('/:id', requireAuth, (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: 'Forbidden' });
-  db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id);
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
+  if (!u || u.deactivated) return res.status(404).json({ error: 'Not found' });
+  if (u.role === 'admin') return res.status(400).json({ error: 'Admins can\'t be removed here' });
+  if (hasActiveTenancy(u.id)) return res.status(409).json({ error: 'This person is in an active tenancy. End it first.' });
+  deactivate(u.id);
   res.json({ success: true });
 });
 
@@ -129,10 +166,6 @@ router.put('/:id/change-password', requireAuth, (req, res) => {
   res.json({ success: true });
 });
 
-// GET /api/users/roommates — tenant matching pool
-router.get('/roommates', requireAuth, (req, res) => {
-  const tenants = db.prepare(`SELECT * FROM users WHERE role='tenant' AND id != ?`).all(req.user.id).map(publicProfile);
-  res.json(tenants);
-});
+
 
 module.exports = router;

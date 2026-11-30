@@ -62,22 +62,33 @@ router.put('/:id', requireAuth, (req, res) => {
   if (!req_item) return res.status(404).json({ error: 'Not found' });
   const prop = db.prepare('SELECT landlordId FROM properties WHERE id = ?').get(req_item.propertyId);
   const isLandlord = prop && prop.landlordId === req.user.id;
-  if (req.user.role !== 'admin' && !isLandlord) return res.status(403).json({ error: "Only this room's landlord can update the request" });
+  const isTenant = req_item.tenantId === req.user.id;
   const { status, note } = req.body;
-  if (status && !['Pending', 'In Progress', 'Completed'].includes(status)) return res.status(400).json({ error: 'Unknown status' });
+  if (status && !['Pending', 'In Progress', 'Completed', 'Cancelled'].includes(status)) return res.status(400).json({ error: 'Unknown status' });
+  if (isTenant && !isLandlord && req.user.role !== 'admin') {
+    // Tenants can withdraw a request that hasn't been started, or reopen one that isn't actually fixed
+    const ok = (status === 'Cancelled' && req_item.status === 'Pending') || (status === 'Pending' && req_item.status === 'Completed');
+    if (!ok) return res.status(403).json({ error: 'You can cancel a request before work starts, or reopen it if it isn\'t fixed' });
+  } else if (req.user.role !== 'admin' && !isLandlord) {
+    return res.status(403).json({ error: "Only this room's landlord can update the request" });
+  }
   const now = new Date().toISOString();
 
   const timeline = JSON.parse(req_item.timeline || '[]');
   if (status) {
-    const actionMap = { 'In Progress': 'Started', 'Completed': 'Resolved', 'Pending': 'Reopened' };
+    const actionMap = { 'In Progress': 'Started', 'Completed': 'Resolved', 'Pending': 'Reopened', 'Cancelled': 'Cancelled' };
     timeline.push({ action: actionMap[status] || status, by: req.user.fullName, date: now.split('T')[0], note: note || '' });
   }
 
   db.prepare('UPDATE maintenance SET status=COALESCE(?,status), timeline=?, updatedAt=? WHERE id=?')
     .run(status || null, JSON.stringify(timeline), now, req.params.id);
 
-  // Notify tenant
-  if (status) {
+  // Tell the other side
+  if (status && isTenant && !isLandlord) {
+    createNotification({ userId: prop.landlordId, type: 'maintenance', icon: '🔧', iconBg: 'rgba(56,189,248,0.1)',
+      title: status === 'Cancelled' ? 'Request cancelled' : 'Request reopened',
+      message: `${req.user.fullName} ${status === 'Cancelled' ? 'cancelled' : 'reopened'} "${req_item.title}".${note ? ' ' + note : ''}`, link: '/maintenance' });
+  } else if (status) {
     createNotification({ userId: req_item.tenantId, type: 'maintenance', icon: '🔧', iconBg: 'rgba(56,189,248,0.1)',
       title: 'Maintenance Update',
       message: `Your request "${req_item.title}" is now: ${status}.`, link: '/maintenance' });

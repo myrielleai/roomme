@@ -5,12 +5,14 @@ const { v4: uuid } = require('uuid');
 const db = require('../database');
 const requireAuth = require('../middleware/auth');
 const { createNotification, notifyAdmins } = require('../services/notify');
+const { ensureMonthlyRent } = require('../services/tenancy');
 
 const storage = multer.memoryStorage();
 const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
 
 // GET /api/payments
 router.get('/', requireAuth, (req, res) => {
+  ensureMonthlyRent();
   let payments;
   if (req.user.role === 'tenant') {
     payments = db.prepare('SELECT * FROM payments WHERE tenantId = ? ORDER BY createdAt DESC').all(req.user.id);
@@ -21,7 +23,7 @@ router.get('/', requireAuth, (req, res) => {
   }
 
   // Deduplicate on the backend to permanently suppress ghost duplicate records
-  const statusRank = { 'Paid': 3, 'Pending Verification': 2, 'Overdue': 1, 'Pending': 0, 'Rejected': -1 };
+  const statusRank = { 'Paid': 3, 'Pending Verification': 2, 'Overdue': 1, 'Pending': 0, 'Rejected': -1, 'Cancelled': -2 };
   const seen = new Map();
   payments.forEach(p => {
     const key = `${p.tenantId}|${p.propertyId}|${p.month}`;
@@ -31,6 +33,9 @@ router.get('/', requireAuth, (req, res) => {
     }
   });
   payments = Array.from(seen.values());
+  // Unpaid and past its due date = overdue (worked out on read, so it's never stale)
+  const todayStr = new Date().toISOString().slice(0, 10);
+  payments = payments.map(p => (p.status === 'Pending' && p.dueDate && p.dueDate < todayStr) ? { ...p, status: 'Overdue' } : p);
   const enriched = payments.map(p => {
     const tenant = db.prepare('SELECT id, fullName, avatar, photo FROM users WHERE id = ?').get(p.tenantId);
     const property = db.prepare('SELECT id, title FROM properties WHERE id = ?').get(p.propertyId);
@@ -74,6 +79,7 @@ router.put('/:id/submit', requireAuth, upload.single('proof'), (req, res) => {
   if (!pay) return res.status(404).json({ error: 'Not found' });
   if (pay.tenantId !== req.user.id) return res.status(403).json({ error: 'Forbidden' });
   if (pay.status === 'Paid') return res.status(409).json({ error: 'This payment is already marked paid' });
+  if (pay.status === 'Cancelled') return res.status(409).json({ error: 'This payment was cancelled when the tenancy ended' });
   if (!req.file && !pay.proofUrl) return res.status(400).json({ error: 'Attach a screenshot or receipt' });
 
   const proofUrl = req.file ? `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}` : pay.proofUrl;

@@ -579,3 +579,78 @@ p, .lp-sub { text-wrap: pretty; }
 .ico { width: 18px; height: 18px; flex-shrink: 0; color: var(--pine); }
 .amenity-list li .ico { color: var(--pine); }
 .messages-search-icon { display: inline-flex; color: var(--muted); }
+
+/* ==========================================================================
+   Home (after login): one column, action first
+   ========================================================================== */
+.home { max-width: 880px; padding-top: 104px; padding-bottom: 80px; }
+.home-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 28px; }
+.home-head h1 { font-size: clamp(1.8rem, 3vw, 2.4rem); font-weight: 780; letter-spacing: -0.035em; }
+.home-block { margin-top: 40px; }
+.home-block h2 { font-size: 1.15rem; font-weight: 720; letter-spacing: -0.015em; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.home-block h2 .count { background: var(--mango); color: var(--ink); font-size: 0.78rem; font-weight: 750; border-radius: 999px; padding: 1px 8px; }
+.home-block-head { display: flex; justify-content: space-between; align-items: baseline; }
+.home-block-head a { font-weight: 600; font-size: 0.93rem; text-decoration: none; }
+.all-clear { color: var(--ink-2); background: var(--sand); border-radius: var(--r-lg); padding: 16px 18px; margin-top: 24px; }
+.home-block .all-clear { margin-top: 0; }
+
+/* A list of things to do: tight inside, clear separators between */
+.todo-list { list-style: none; border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.todo { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 18px; background: var(--paper); flex-wrap: wrap; }
+.todo + .todo { border-top: 1px solid var(--line); }
+.todo.is-urgent { background: #FDF3F2; }
+.todo.is-urgent .todo-title { color: var(--rose); }
+.todo-main { min-width: 0; flex: 1 1 280px; }
+.todo-title { font-weight: 650; }
+.todo-meta { color: var(--ink-2); font-size: 0.9rem; margin-top: 2px; }
+.todo-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Your room: the main thing for a student who rents */
+.your-room { display: grid; grid-template-columns: 220px 1fr; border: 1px solid var(--line); border-radius: var(--r-xl); overflow: hidden; background: var(--paper); box-shadow: var(--shadow-md); }
+@media (max-width: 640px) { .your-room { grid-template-columns: 1fr; } .yr-photo { height: 160px; } }
+.yr-photo { background: var(--sand) center/cover no-repeat; min-height: 100%; }
+.yr-body { padding: 22px 24px; }
+.yr-label { color: var(--pine); font-weight: 650; font-size: 0.88rem; }
+.yr-body h2 { font-size: 1.5rem; font-weight: 760; letter-spacing: -0.03em; margin-top: 2px; }
+.yr-body h2 a { color: var(--ink); text-decoration: none; }
+.yr-meta { color: var(--ink-2); font-size: 0.93rem; margin-top: 4px; }
+.yr-note { margin-top: 12px; background: var(--mango-soft); color: #5E4300; border-radius: 8px; padding: 8px 12px; font-size: 0.93rem; }
+.yr-bill { margin-top: 18px; display: flex; justify-content: space-between; align-items: center; gap: 16px; background: var(--sand); border-radius: 12px; padding: 14px 16px; flex-wrap: wrap; }
+.yr-bill.is-urgent { background: #FDF3F2; }
+.yr-bill-amt { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em; }
+.yr-bill.is-urgent .yr-bill-amt { color: var(--rose); }
+.yr-bill-meta { color: var(--ink-2); font-size: 0.9rem; }
+.yr-paid { margin-top: 16px; color: var(--pine); font-weight: 650; }
+.yr-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+.home-empty { border: 1px dashed var(--border-hover); border-radius: var(--r-xl); padding: 36px 28px; text-align: left; }
+.home-empty h2 { font-size: 1.5rem; font-weight: 760; letter-spacing: -0.03em; margin-bottom: 8px; }
+.home-empty p { color: var(--ink-2); max-width: 52ch; margin-bottom: 18px; }
+
+/* Landlord money line: real numbers only */
+.home-money { margin-top: 40px; display: flex; gap: 40px; align-items: flex-end; flex-wrap: wrap; padding: 20px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.hm-amt { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.03em; }
+.hm-label { color: var(--ink-2); font-size: 0.9rem; }
+.home-money a { margin-left: auto; font-weight: 600; text-decoration: none; }
+
+.room-rows { list-style: none; border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.room-rows li + li { border-top: 1px solid var(--line); }
+.room-rows a { display: grid; grid-template-columns: 1fr auto auto auto; gap: 18px; align-items: center; padding: 14px 18px; color: var(--ink); text-decoration: none; }
+.room-rows a:hover { background: var(--sand); }
+.rr-title { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-occ { color: var(--ink-2); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.rr-state { font-size: 0.8rem; font-weight: 650; padding: 3px 9px; border-radius: 999px; background: var(--pine-tint); color: var(--pine); }
+.rr-state.is-full { background: var(--sand-deep); color: var(--ink-2); }
+.rr-state.is-hidden { background: var(--mango-soft); color: #7A5200; }
+.rr-price { font-weight: 700; }
+.rr-price small { color: var(--muted); font-weight: 500; }
+@media (max-width: 640px) { .room-rows a { grid-template-columns: 1fr auto; } .rr-occ, .rr-price { display: none; } }
+
+/* User menu header */
+.navbar-user-menu-head { padding: 10px 14px 8px; font-weight: 700; display: flex; flex-direction: column; }
+.navbar-user-menu-head small { color: var(--muted); font-weight: 500; }
+
+/* Other logged-in pages: drop decorative emoji tiles and shouting headers */
+.payment-summary-icon, .stat-card-icon, .empty-state-icon { display: none !important; }
+.data-table th, table th { text-transform: none !important; letter-spacing: 0 !important; font-size: 0.85rem; color: var(--ink-2); }
+.applications-page, .maintenance-page, .payments-page, .profile-page, .favorites-page { max-width: 1040px; margin: 0 auto; }

@@ -6,7 +6,7 @@ const db = require('../database');
 const requireAuth = require('../middleware/auth');
 const { optionalAuth } = require('../middleware/auth');
 const geo = require('../services/geo');
-const { notifyAdmins } = require('../services/notify');
+const { notifyAdmins, createNotification } = require('../services/notify');
 
 // Accept a pin only if it's a real coordinate inside the Philippines' rough bounding box
 function validCoords(lat, lng) {
@@ -28,6 +28,8 @@ function parseProperty(p) {
     photos: JSON.parse(p.photos || '[]'),
     verified: !!p.verified,
     available: !!p.available,
+    listed: p.listed !== 0,
+    deleted: !!p.deleted,
     nearestUniversity: (() => {
       const n = geo.nearestUniversity(p.lat, p.lng);
       return n ? { id: n.id, name: n.short, km: Math.round(n.km * 100) / 100 } : null;
@@ -62,7 +64,11 @@ router.get('/', optionalAuth, (req, res) => {
   if (maxPrice) { query += ' AND price <= ?'; params.push(Number(maxPrice)); }
   if (search)   { query += ' AND (title LIKE ? OR description LIKE ? OR location LIKE ?)'; params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
   query += ' ORDER BY rating DESC';
-  const rows = db.prepare(query).all(...params).map(parseProperty).map(p => forViewer(p, req.user));
+  const rows = db.prepare(query).all(...params)
+    .filter(p => !p.deleted || (req.user && req.user.role === 'admin'))
+    // Hidden listings are only visible to their owner and admins
+    .filter(p => p.listed !== 0 || (req.user && (req.user.role === 'admin' || req.user.id === p.landlordId)))
+    .map(parseProperty).map(p => forViewer(p, req.user));
   res.json(rows);
 });
 
@@ -114,6 +120,7 @@ router.put('/:id', requireAuth, (req, res) => {
   const { title, address, location, price, capacity, type, description, genderPreference } = req.body;
   // Only admins can mark a listing verified (landlords used to be able to verify themselves)
   const verified = req.user.role === 'admin' ? req.body.verified : undefined;
+  if (typeof req.body.listed === 'boolean') db.prepare('UPDATE properties SET listed = ? WHERE id = ?').run(req.body.listed ? 1 : 0, req.params.id);
   const num = v => (v === undefined || v === null || v === '' ? null : Number(v));
   const cap = num(capacity) ?? p.capacity;
   let availableSlots = num(req.body.availableSlots);
@@ -136,7 +143,16 @@ router.delete('/:id', requireAuth, (req, res) => {
   const p = db.prepare('SELECT * FROM properties WHERE id = ?').get(req.params.id);
   if (!p) return res.status(404).json({ error: 'Not found' });
   if (req.user.role !== 'admin' && p.landlordId !== req.user.id) return res.status(403).json({ error: 'Forbidden' });
-  db.prepare('DELETE FROM properties WHERE id = ?').run(req.params.id);
+  const tenants = db.prepare("SELECT COUNT(*) AS n FROM applications WHERE propertyId = ? AND status IN ('Approved','Moving Out')").get(p.id).n;
+  if (tenants) return res.status(409).json({ error: `${tenants} tenant${tenants > 1 ? 's live' : ' lives'} here. End their tenancy first, or hide the listing instead.` });
+  // Keep the record (past payments and requests point to it), but take it off RoomMe
+  db.prepare('UPDATE properties SET deleted = 1, listed = 0 WHERE id = ?').run(p.id);
+  const now = new Date().toISOString();
+  const pending = db.prepare("SELECT * FROM applications WHERE propertyId = ? AND status = 'Pending'").all(p.id);
+  db.prepare("UPDATE applications SET status = 'Rejected', updatedAt = ? WHERE propertyId = ? AND status = 'Pending'").run(now, p.id);
+  pending.forEach(a => createNotification({ userId: a.tenantId, type: 'application', icon: '❌', iconBg: 'rgba(200,67,58,0.1)',
+    title: 'Listing removed', message: `"${p.title}" was taken down by the landlord, so your application was closed.`, link: '/applications' }));
+  db.prepare('DELETE FROM favorites WHERE propertyId = ?').run(p.id);
   res.json({ success: true });
 });
 

@@ -29,12 +29,7 @@ const PaymentsPage = {
           </div>
         </div>
 
-        <!-- Renting Policy Disclaimer -->
-        <div style="background:rgba(0,0,0,0.03);border-left:4px solid var(--accent-primary);padding:var(--space-3) var(--space-4);border-radius:var(--radius-md);margin-bottom:var(--space-6)">
-          <p style="font-size:var(--font-sm);color:var(--text-secondary);margin:0">
-            <strong>Renting Standard:</strong> A two-month security deposit and a one-month advance payment are required for all new move-ins.
-          </p>
-        </div>
+
 
         <!-- Summary Cards -->
         <div class="payment-summary-cards">
@@ -170,9 +165,9 @@ const PaymentsPage = {
             </thead>
             <tbody>
               ${payments.sort((a,b) => new Date(b.dueDate) - new Date(a.dueDate)).map(p => {
-                const property = PROPERTIES_DATA.find(pr => pr.id === p.propertyId);
+                const property = (p.property && p.property.title ? p.property : null) || PROPERTIES_DATA.find(pr => pr.id === p.propertyId);
                 const tenant = user.role !== 'tenant' ? USERS_DATA.find(u => u.id === p.tenantId) : null;
-                const statusClass = p.status === 'Paid' ? 'primary' : p.status === 'Overdue' ? 'coral' : p.status === 'Pending Verification' ? 'secondary' : p.status === 'Rejected' ? 'coral' : 'amber';
+                const statusClass = p.status === 'Paid' ? 'primary' : p.status === 'Overdue' ? 'coral' : p.status === 'Pending Verification' ? 'secondary' : p.status === 'Rejected' ? 'coral' : p.status === 'Cancelled' ? 'secondary' : 'amber';
                 return `
                   <tr>
                     <td style="font-weight:500;color:var(--text-primary)">${p.month}</td>

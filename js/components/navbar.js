@@ -33,20 +33,13 @@ const Navbar = {
                   ${!user.photo ? user.avatar : ''}
                 </div>
                 <div class="navbar-user-menu hidden" id="user-menu">
-                  <div class="navbar-user-menu-item" onclick="Router.navigate('/profile'); Navbar.closeMenus();">
-                    👤 My Profile
-                  </div>
-                  <div class="navbar-user-menu-item" onclick="Router.navigate('/dashboard'); Navbar.closeMenus();">
-                    📊 Dashboard
-                  </div>
-                  ${user.role === 'tenant' ? `
-                  <div class="navbar-user-menu-item" onclick="Router.navigate('/favorites'); Navbar.closeMenus();">
-                    ❤️ Favorites
-                  </div>` : ''}
+                  <div class="navbar-user-menu-head">${escapeHtml(user.fullName)}<small>${user.role === 'tenant' ? 'Student' : user.role === 'landlord' ? 'Landlord' : 'Admin'}</small></div>
+                  <div class="navbar-user-menu-item" onclick="Router.navigate('/profile'); Navbar.closeMenus();">Profile</div>
+                  ${user.role !== 'admin' ? `<div class="navbar-user-menu-item" onclick="Router.navigate('/applications'); Navbar.closeMenus();">${user.role === 'tenant' ? 'Applications and your room' : 'Applications and tenants'}</div>
+                  <div class="navbar-user-menu-item" onclick="Router.navigate('/maintenance'); Navbar.closeMenus();">Repairs</div>` : ''}
+                  ${user.role === 'tenant' ? `<div class="navbar-user-menu-item" onclick="Router.navigate('/favorites'); Navbar.closeMenus();">Saved rooms</div>` : ''}
                   <div class="navbar-user-menu-divider"></div>
-                  <div class="navbar-user-menu-item danger" onclick="Auth.logout()">
-                    🚪 Sign Out
-                  </div>
+                  <div class="navbar-user-menu-item danger" onclick="Auth.logout()">Sign out</div>
                 </div>
               </div>
             ` : `
@@ -93,27 +86,18 @@ const Navbar = {
 
   getAuthLinks(role) {
     const h = location.hash;
+    const link = (route, label, also = []) => {
+      const active = h === '#' + route || also.some(r => h.startsWith('#' + r));
+      return `<a class="navbar-link ${active ? 'active' : ''}" href="#${route}">${label}</a>`;
+    };
     if (role === 'tenant') {
-      return `
-        <a class="navbar-link ${h === '#/dashboard' ? 'active' : ''}" onclick="Router.navigate('/dashboard')">Dashboard</a>
-        <a class="navbar-link ${h === '#/properties' ? 'active' : ''}" onclick="Router.navigate('/properties')">Rooms</a>
-        <a class="navbar-link ${h === '#/roommates' ? 'active' : ''}" onclick="Router.navigate('/roommates')">Roommates</a>
-        <a class="navbar-link ${h === '#/messages' ? 'active' : ''}" onclick="Router.navigate('/messages')">Messages</a>
-        <a class="navbar-link ${h === '#/favorites' ? 'active' : ''}" onclick="Router.navigate('/favorites')">Saved</a>
-      `;
-    } else if (role === 'landlord') {
-      return `
-        <a class="navbar-link ${h === '#/dashboard' ? 'active' : ''}" onclick="Router.navigate('/dashboard')">Dashboard</a>
-        <a class="navbar-link ${h === '#/properties' ? 'active' : ''}" onclick="Router.navigate('/properties')">My Listings</a>
-        <a class="navbar-link ${h === '#/applications' ? 'active' : ''}" onclick="Router.navigate('/applications')">Applications</a>
-        <a class="navbar-link ${h === '#/messages' ? 'active' : ''}" onclick="Router.navigate('/messages')">Messages</a>
-      `;
-    } else if (role === 'admin') {
-      return `
-        <a class="navbar-link ${h === '#/dashboard' ? 'active' : ''}" onclick="Router.navigate('/dashboard')">Dashboard</a>
-        <a class="navbar-link ${h === '#/properties' ? 'active' : ''}" onclick="Router.navigate('/properties')">Listings</a>
-        <a class="navbar-link ${h === '#/messages' ? 'active' : ''}" onclick="Router.navigate('/messages')">Messages</a>
-      `;
+      return link('/dashboard', 'Home', ['/applications', '/maintenance']) + link('/properties', 'Find a room', ['/property/']) + link('/messages', 'Messages') + link('/payments', 'Payments');
+    }
+    if (role === 'landlord') {
+      return link('/dashboard', 'Home', ['/applications', '/maintenance']) + link('/properties', 'Listings', ['/property/']) + link('/messages', 'Messages') + link('/payments', 'Payments');
+    }
+    if (role === 'admin') {
+      return link('/dashboard', 'Home', ['/admin/']) + link('/properties', 'Listings', ['/property/']) + link('/messages', 'Messages');
     }
     return '';
   },

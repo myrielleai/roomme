@@ -122,60 +122,7 @@ const ProfilePage = {
           <button class="btn btn-primary" style="margin-top:var(--space-5)" onclick="ProfilePage.submitDocs()">📤 Submit Documents for Verification</button>
         </div>
 
-        <!-- Lifestyle Preferences (tenant only) -->
-        ${user.role === 'tenant' && user.lifestyle ? `
-          <div class="profile-section">
-            <h3>🏠 Lifestyle Preferences</h3>
-            <p style="font-size:var(--font-sm);color:var(--text-secondary);margin-bottom:var(--space-4)">Used for roommate matching — be honest for the best results!</p>
-            <form class="profile-form" onsubmit="ProfilePage.saveLifestyle(event)">
-              <div class="form-row">
-                <div class="form-group">
-                  <label class="form-label">😴 Sleep Schedule</label>
-                  <select class="form-select" id="pref-sleep">
-                    <option ${user.lifestyle.sleepSchedule==='Early Bird'?'selected':''}>Early Bird</option>
-                    <option ${user.lifestyle.sleepSchedule==='Night Owl'?'selected':''}>Night Owl</option>
-                    <option ${user.lifestyle.sleepSchedule==='Flexible'?'selected':''}>Flexible</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label class="form-label">🧹 Cleanliness Level</label>
-                  <select class="form-select" id="pref-clean">
-                    <option ${user.lifestyle.cleanliness==='Very Tidy'?'selected':''}>Very Tidy</option>
-                    <option ${user.lifestyle.cleanliness==='Moderate'?'selected':''}>Moderate</option>
-                    <option ${user.lifestyle.cleanliness==='Relaxed'?'selected':''}>Relaxed</option>
-                  </select>
-                </div>
-              </div>
-              <div class="form-row">
-                <div class="form-group">
-                  <label class="form-label">📚 Study Habits</label>
-                  <select class="form-select" id="pref-study">
-                    <option ${user.lifestyle.studyHabits==='Library Studier'?'selected':''}>Library Studier</option>
-                    <option ${user.lifestyle.studyHabits==='Room Studier'?'selected':''}>Room Studier</option>
-                    <option ${user.lifestyle.studyHabits==='Café Studier'?'selected':''}>Café Studier</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label class="form-label">🔊 Noise Tolerance</label>
-                  <select class="form-select" id="pref-noise">
-                    <option ${user.lifestyle.noiseTolerance==='Quiet'?'selected':''}>Quiet</option>
-                    <option ${user.lifestyle.noiseTolerance==='Moderate'?'selected':''}>Moderate</option>
-                    <option ${user.lifestyle.noiseTolerance==='High'?'selected':''}>High</option>
-                  </select>
-                </div>
-              </div>
-              <div class="form-group" style="max-width:300px">
-                <label class="form-label">🚻 Roommate Gender Preference</label>
-                <select class="form-select" id="pref-gender">
-                  <option ${user.lifestyle.genderPreference==='Any'?'selected':''}>Any</option>
-                  <option ${user.lifestyle.genderPreference==='Male'?'selected':''}>Male</option>
-                  <option ${user.lifestyle.genderPreference==='Female'?'selected':''}>Female</option>
-                </select>
-              </div>
-              <button type="submit" class="btn btn-primary">Update Preferences</button>
-            </form>
-          </div>
-        ` : ''}
+
 
         <!-- Notifications -->
         <div class="profile-section">
@@ -205,6 +152,13 @@ const ProfilePage = {
             </div>
             <button type="submit" class="btn btn-secondary">Change Password</button>
           </form>
+        </div>
+
+        <!-- Delete account -->
+        <div class="profile-section">
+          <h3>Delete account</h3>
+          <p style="color:var(--ink-2);max-width:60ch;margin-bottom:14px">Your name, contact details, photos and documents are erased, and you're signed out. Payments and messages stay in the other person's records as "Deleted user". ${user.role === 'landlord' ? 'Your listings are taken down.' : ''} You need to have moved out of any room first${user.role === 'landlord' ? ', and have no current tenants' : ''}.</p>
+          <button class="btn btn-ghost" style="color:var(--rose);border:1px solid var(--line)" onclick="ProfilePage.deleteAccount()">Delete my account</button>
         </div>
 
       </div>
@@ -352,17 +306,29 @@ const ProfilePage = {
     this.persist(changes, e.submitter || e.target.querySelector('button[type="submit"]'), 'Profile saved', 'Your details are up to date.');
   },
 
-  saveLifestyle(e) {
-    e.preventDefault();
-    const user = Auth.getCurrentUser();
-    const lifestyle = {
-      sleepSchedule: document.getElementById('pref-sleep').value,
-      cleanliness: document.getElementById('pref-clean').value,
-      studyHabits: document.getElementById('pref-study').value,
-      noiseTolerance: document.getElementById('pref-noise').value,
-      genderPreference: document.getElementById('pref-gender').value
-    };
-    this.persist({ lifestyle }, e.submitter || e.target.querySelector('button[type="submit"]'), 'Preferences saved', 'Roommate matches now use your new preferences.');
+
+  deleteAccount() {
+    Modal.show('Delete your account?', `
+      <form onsubmit="event.preventDefault(); ProfilePage.confirmDelete()" style="display:flex;flex-direction:column;gap:14px">
+        <p style="color:var(--ink-2)">This can't be undone. Enter your password to confirm.</p>
+        <div class="form-group"><label class="form-label" for="del-pw">Password</label>
+          <input class="form-input" type="password" id="del-pw" required autocomplete="current-password" /></div>
+        <button class="btn btn-danger" type="submit" id="del-btn">Delete my account</button>
+      </form>`);
+  },
+
+  async confirmDelete() {
+    const btn = document.getElementById('del-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Deleting…'; }
+    try {
+      await API._request('DELETE', '/users/me', { password: document.getElementById('del-pw').value });
+      Modal.close();
+      Auth.logout();
+      Toast.success('Account deleted', 'Your personal details have been erased.');
+    } catch (e) {
+      Toast.error("Account not deleted", e.message);
+      if (btn) { btn.disabled = false; btn.textContent = 'Delete my account'; }
+    }
   },
 
   async changePassword(e) {
