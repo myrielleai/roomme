@@ -5,6 +5,7 @@ const ApplicationsPage = {
   // How each status reads, and which group it belongs to
   STATUS: {
     'Pending':    { label: 'Waiting for landlord', tone: 'amber',     group: 'Pending' },
+    'Accepted':   { label: 'Contract to sign',     tone: 'amber',     group: 'Current' },
     'Approved':   { label: 'Renting',              tone: 'primary',   group: 'Current' },
     'Moving Out': { label: 'Moving out',           tone: 'amber',     group: 'Current' },
     'Ended':      { label: 'Moved out',            tone: 'secondary', group: 'Past' },
@@ -77,11 +78,20 @@ const ApplicationsPage = {
     const first = other ? escapeHtml(other.fullName.split(' ')[0]) : '';
 
     const dates = [];
+    if (app.leaseMonths) dates.push(`${Lease.label(app.leaseMonths)} lease`);
     if (app.status === 'Pending') dates.push(`Applied ${this.fmtDate(app.submittedAt)}`);
+    if (app.status === 'Pending' && app.desiredMoveIn) dates.push(`Wants to move in ${this.fmtDate(app.desiredMoveIn)}`);
+    if (app.status === 'Accepted' && app.moveInDate) dates.push(`Move-in ${this.fmtDate(app.moveInDate)}`);
+    if (app.contract && app.contract.endDate && ['Approved', 'Moving Out'].includes(app.status)) dates.push(`Lease ends ${this.fmtDate(app.contract.endDate)}`);
     if (app.moveInDate && ['Approved', 'Moving Out', 'Ended'].includes(app.status)) dates.push(`Move-in ${this.fmtDate(app.moveInDate)}`);
     if (app.moveOutDate && ['Moving Out', 'Ended'].includes(app.status)) dates.push(`Move-out ${this.fmtDate(app.moveOutDate)}`);
 
     let note = '';
+    if (app.status === 'Accepted') {
+      note = isTenant
+        ? `${otherName} accepted you. Read and sign the contract to confirm. You don't pay anything until you sign.`
+        : `Waiting for ${first || 'the student'} to sign the contract. The slot is held for them.`;
+    }
     if (app.status === 'Moving Out') {
       const byMe = app.noticeBy === user.id;
       note = byMe
@@ -92,10 +102,16 @@ const ApplicationsPage = {
     const btn = (cls, label, js) => `<button class="btn ${cls} btn-sm" onclick="${js}">${label}</button>`;
     const actions = [];
     if (app.status === 'Pending' && !isTenant) {
-      actions.push(btn('btn-primary', 'Accept', `ApplicationsPage.update('${app.id}','Approved')`));
+      actions.push(btn('btn-primary', 'Accept', `ApplicationsPage.accept('${app.id}')`));
       actions.push(btn('btn-secondary', 'Decline', `ApplicationsPage.update('${app.id}','Rejected')`));
     }
     if (app.status === 'Pending' && isTenant) actions.push(btn('btn-secondary', 'Withdraw', `ApplicationsPage.withdraw('${app.id}')`));
+    if (app.status === 'Accepted' && isTenant) actions.push(btn('btn-primary', 'Review and sign contract', `Router.navigate('/contract/${app.id}')`));
+    if (app.status === 'Accepted' && !isTenant) {
+      actions.push(btn('btn-secondary', 'View contract', `Router.navigate('/contract/${app.id}')`));
+      actions.push(btn('btn-ghost', 'Take back offer', `ApplicationsPage.withdrawOffer('${app.id}')`));
+    }
+    if (app.contract && app.contract.status === 'signed') actions.push(btn('btn-ghost', 'Contract', `Router.navigate('/contract/${app.id}')`));
     if (app.status === 'Approved') actions.push(btn('btn-secondary', isTenant ? 'Give move-out notice' : 'End tenancy', `ApplicationsPage.moveOut('${app.id}')`));
     if (app.status === 'Moving Out' && app.noticeBy === user.id) actions.push(btn('btn-secondary', 'Cancel notice', `ApplicationsPage.cancelNotice('${app.id}')`));
     if (['Approved', 'Moving Out'].includes(app.status) && !isTenant) actions.push(btn('btn-primary', 'Confirm moved out', `ApplicationsPage.confirmEnd('${app.id}')`));
@@ -109,7 +125,7 @@ const ApplicationsPage = {
             <h3 style="font-size:1.08rem;font-weight:700">${property ? escapeHtml(property.title) : 'Room'}</h3>
             <span class="badge badge-${st.tone}">${st.label}</span>
           </div>
-          <p style="color:var(--ink-2);margin-top:4px">${isTenant ? 'Landlord' : 'Student'}: ${otherName}${!isTenant && other && other.university ? `, ${escapeHtml(other.university)}` : ''}</p>
+          <p style="color:var(--ink-2);margin-top:4px">${isTenant ? 'Landlord' : 'Student'}: ${other && !other.deactivated ? `<a class="person-link" href="#/user/${other.id}">${otherName}</a>` : otherName}${!isTenant && other && other.university ? `, ${escapeHtml(other.university)}` : ''}</p>
           ${dates.length ? `<p style="color:var(--muted);font-size:0.9rem;margin-top:4px">${dates.join('&ensp;/&ensp;')}</p>` : ''}
           ${note ? `<p style="margin-top:10px;background:var(--mango-soft);color:#5E4300;border-radius:8px;padding:8px 12px;font-size:0.92rem">${note}</p>` : ''}
           ${app.message && app.status === 'Pending' ? `<p style="margin-top:10px;color:var(--ink-2);font-size:0.93rem">“${escapeHtml(app.message.slice(0, 160))}${app.message.length > 160 ? '…' : ''}”</p>` : ''}
@@ -138,9 +154,78 @@ const ApplicationsPage = {
   },
 
   update(appId, status) {
-    this.run(API.put(`/applications/${appId}`, { status }),
-      status === 'Approved' ? 'Application accepted' : 'Application declined',
-      status === 'Approved' ? 'The student was notified and their move-in payments were created.' : 'The student was notified.');
+    if (status === 'Approved' || status === 'Accepted') return this.accept(appId);
+    Modal.confirm('Decline this application?', 'The student is told it wasn\'t accepted. They can apply again later.', () =>
+      this.run(API.put(`/applications/${appId}`, { status }), 'Application declined', 'The student was notified.'), 'Decline', true);
+  },
+
+  // Landlord accepts: confirm the move-in date and term, add any terms, and sign
+  accept(appId) {
+    const app = APPLICATIONS_DATA.find(a => a.id === appId);
+    if (!app) return;
+    const user = Auth.getCurrentUser();
+    const property = PROPERTIES_DATA.find(p => p.id === app.propertyId) || app.property || {};
+    const student = USERS_DATA.find(u => u.id === app.tenantId) || app.tenant || {};
+    const terms = property.leaseTerms || Lease.TERMS;
+    const term = app.leaseMonths && terms.includes(app.leaseMonths) ? app.leaseMonths : terms[terms.length - 1];
+    const moveIn = app.desiredMoveIn && app.desiredMoveIn >= Lease.addDays(0) ? app.desiredMoveIn : Lease.addDays(7);
+    const rent = Number(property.price) || 0;
+    Modal.show(`Accept ${escapeHtml(student.fullName || 'this student')}`, `
+      <form onsubmit="event.preventDefault(); ApplicationsPage.sendContract('${appId}')" class="accept-form">
+        <p class="accept-intro">RoomMe writes the contract from your listing. You sign it now, then ${escapeHtml((student.fullName || 'the student').split(' ')[0])} reads and signs it. Nothing is due until they sign.</p>
+        <div class="accept-grid">
+          <div class="form-group">
+            <label class="form-label" for="acc-movein">Move-in date</label>
+            <input class="form-input" type="date" id="acc-movein" min="${Lease.addDays(0)}" max="${Lease.addDays(180)}" value="${moveIn}" required />
+            ${app.desiredMoveIn ? `<small class="pf-help">They asked for ${this.fmtDate(app.desiredMoveIn)}.</small>` : ''}
+          </div>
+          <fieldset class="form-group">
+            <legend class="form-label">Lease</legend>
+            <div class="lease-choices">${terms.map(t => `<label class="lease-choice"><input type="radio" name="acc-lease" value="${t}" ${t === term ? 'checked' : ''} /><span>${Lease.label(t)}</span></label>`).join('')}</div>
+            ${app.leaseMonths ? `<small class="pf-help">They asked for ${Lease.label(app.leaseMonths)}.</small>` : ''}
+          </fieldset>
+        </div>
+        <dl class="movein">
+          <div><dt>Monthly rent</dt><dd>₱${rent.toLocaleString()}</dd></div>
+          <div><dt>Due on move-in (1 month advance + 2 months deposit)</dt><dd>₱${(rent * 3).toLocaleString()}</dd></div>
+        </dl>
+        <div class="form-group">
+          <label class="form-label" for="acc-extra">Extra terms <span class="report-optional">(optional)</span></label>
+          <textarea class="form-textarea" id="acc-extra" rows="3" maxlength="2000" placeholder="e.g. Electricity is billed separately from the sub-meter. No cooking inside the room."></textarea>
+          <small class="pf-help">Your listing's house rules are already included.</small>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="acc-sign">Sign by typing your full name</label>
+          <input class="form-input sign-input" id="acc-sign" required autocomplete="off" placeholder="${escapeHtml(user.fullName)}" />
+        </div>
+        <button class="btn btn-primary" type="submit" id="acc-send">Sign and send contract</button>
+      </form>`);
+  },
+
+  async sendContract(appId) {
+    const btn = document.getElementById('acc-send');
+    const lease = document.querySelector('input[name="acc-lease"]:checked');
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      await API.put(`/applications/${appId}`, {
+        status: 'Accepted',
+        moveInDate: document.getElementById('acc-movein').value,
+        leaseMonths: lease ? Number(lease.value) : undefined,
+        extraTerms: document.getElementById('acc-extra').value,
+        signature: document.getElementById('acc-sign').value,
+      });
+      Modal.close();
+      Toast.success('Contract sent', "The student was notified. You'll get a notification when they sign.");
+      Router.refresh();
+    } catch (e) {
+      Toast.error("Contract not sent", e.message);
+      btn.disabled = false; btn.textContent = 'Sign and send contract';
+    }
+  },
+
+  withdrawOffer(appId) {
+    Modal.confirm('Take back this offer?', "The contract is cancelled before they sign, the student is told, and the slot opens again.", () =>
+      this.run(API.post(`/applications/${appId}/withdraw-offer`, {}), 'Offer taken back', 'The slot is open again.'), 'Take back offer', true);
   },
 
   withdraw(appId) {
@@ -153,8 +238,12 @@ const ApplicationsPage = {
     const isTenant = user.role === 'tenant';
     const minDate = new Date().toISOString().slice(0, 10);
     const suggested = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    const app = APPLICATIONS_DATA.find(a => a.id === appId);
+    const leaseEnd = app && app.contract && app.contract.endDate;
+    const early = leaseEnd && leaseEnd > suggested;
     Modal.show(isTenant ? 'Give move-out notice' : 'End this tenancy', `
       <form onsubmit="event.preventDefault(); ApplicationsPage.submitMoveOut('${appId}')" style="display:flex;flex-direction:column;gap:16px">
+        ${early ? `<p class="lease-warning"><strong>The contract runs until ${this.fmtDate(leaseEnd)}.</strong> Ending earlier breaks the lease. Check the early move-out terms in the <a href="#/contract/${appId}" onclick="Modal.close()">contract</a> and agree on it in Messages first.</p>` : ''}
         <p style="color:var(--ink-2)">${isTenant
           ? 'Pick your last day in the room. Your landlord is notified, and rent after that day is cancelled. Most landlords expect 30 days\' notice.'
           : 'Pick the tenant\'s last day. They\'re notified straight away, and rent after that day is cancelled.'}</p>

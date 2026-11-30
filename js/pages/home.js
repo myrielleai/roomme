@@ -29,6 +29,7 @@ const Home = {
     const apps = APPLICATIONS_DATA.filter(a => a.tenantId === user.id);
     const tenancy = apps.find(a => a.status === 'Approved' || a.status === 'Moving Out');
     const pendingApps = apps.filter(a => a.status === 'Pending');
+    const offer = apps.find(a => a.status === 'Accepted'); // contract waiting for their signature
     const payments = PAYMENTS_DATA.filter(p => p.tenantId === user.id);
     const unpaid = payments
       .filter(p => ['Overdue', 'Pending', 'Rejected'].includes(p.status))
@@ -39,6 +40,15 @@ const Home = {
 
     // To-do list
     const todos = [];
+    apps.filter(a => a.status === 'Accepted').forEach(a => {
+      const room = PROPERTIES_DATA.find(p => p.id === a.propertyId);
+      todos.push(this.row({
+        tone: 'is-urgent',
+        title: `You got ${room ? escapeHtml(room.title) : 'the room'}! Sign your contract`,
+        meta: `${a.leaseMonths ? Lease.label(a.leaseMonths) + ' lease, ' : ''}move-in ${this.date(a.moveInDate, true)}`,
+        actions: this.btn('Review and sign', `Router.navigate('/contract/${a.id}')`, 'btn-primary'),
+      }));
+    });
     unpaid.forEach(p => {
       const overdue = p.status === 'Overdue';
       todos.push(this.row({
@@ -62,10 +72,10 @@ const Home = {
       <div class="rm-wrap home">
         <header class="home-head">
           <h1>Hi, ${this.firstName(user)}</h1>
-          ${!tenancy ? `<button class="btn btn-primary" onclick="Router.navigate('/properties')">Find a room</button>` : ''}
+          ${!tenancy && !offer ? `<button class="btn btn-primary" onclick="Router.navigate('/properties')">Find a room</button>` : ''}
         </header>
 
-        ${tenancy ? this.yourRoom(tenancy, user, unpaid[0]) : this.noRoom(pendingApps)}
+        ${tenancy ? this.yourRoom(tenancy, user, unpaid[0]) : offer ? '' : this.noRoom(pendingApps)}
 
         ${todos.length ? `
         <section class="home-block">
@@ -163,7 +173,7 @@ const Home = {
     apps.filter(a => a.status === 'Pending').forEach(a => items.push(this.row({
       title: `${tenantName(a.tenantId)} applied for ${roomTitle(a.propertyId)}`,
       meta: a.message ? `“${escapeHtml(a.message.slice(0, 90))}${a.message.length > 90 ? '…' : ''}”` : `Applied ${this.date(a.submittedAt)}`,
-      actions: this.btn('Accept', `ApplicationsPage.update('${a.id}','Approved')`, 'btn-primary') + this.btn('Decline', `ApplicationsPage.update('${a.id}','Rejected')`, 'btn-ghost'),
+      actions: this.btn('Accept', `ApplicationsPage.accept('${a.id}')`, 'btn-primary') + this.btn('Decline', `ApplicationsPage.update('${a.id}','Rejected')`, 'btn-ghost'),
     })));
     payments.filter(p => p.status === 'Pending Verification').forEach(p => items.push(this.row({
       title: `${tenantName(p.tenantId)} sent ${this.peso(p.amount)} for ${escapeHtml(this.payLabel(p.month))}`,

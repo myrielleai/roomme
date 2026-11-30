@@ -124,6 +124,16 @@ db.exec(`CREATE TABLE IF NOT EXISTS reports (
   reason TEXT NOT NULL, details TEXT, status TEXT NOT NULL DEFAULT 'open', action TEXT,
   createdAt TEXT NOT NULL, resolvedAt TEXT, resolvedBy TEXT
 );`);
+// Lease terms (months) a listing offers, the term a student picks, and the signed contract
+addColumnIfMissing('properties', 'leaseTerms', "TEXT DEFAULT '[6,12]'");
+addColumnIfMissing('applications', 'leaseMonths', 'INTEGER');
+addColumnIfMissing('applications', 'desiredMoveIn', 'TEXT');
+db.exec(`CREATE TABLE IF NOT EXISTS contracts (
+  id TEXT PRIMARY KEY, applicationId TEXT NOT NULL UNIQUE, terms TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'sent',
+  landlordSignedName TEXT, landlordSignedAt TEXT, tenantSignedName TEXT, tenantSignedAt TEXT,
+  createdAt TEXT NOT NULL
+);`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, createdAt);');
 db.exec('CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversationId, sentAt);');
 db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(userId, timestamp);');

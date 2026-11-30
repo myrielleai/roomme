@@ -1,168 +1,276 @@
 // Profile Page
 const ProfilePage = {
+  YEARS: ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year', 'Graduate'],
+  docs: null, // what this person already sent for verification
+
+  // The school record (with colors and logo) that matches the saved school name
+  schoolOf(user) {
+    if (!user.university) return null;
+    const name = user.university.toLowerCase();
+    return Geo.universities.find(u => u.name.toLowerCase() === name) || null;
+  },
+
+  status(user) {
+    if (user.verified) return { key: 'verified', label: 'Verified' };
+    if (this.docs && this.docs.length) return { key: 'review', label: 'Under review' };
+    return { key: 'none', label: 'Not verified' };
+  },
+
   render() {
     const user = Auth.getCurrentUser();
-    if (!user) return '';
+    if (!user) { setTimeout(() => Router.navigate('/login'), 0); return ''; }
+    const isStudent = user.role === 'tenant';
+    const school = this.schoolOf(user);
+    const st = this.status(user);
+    const roleLabel = isStudent ? 'Student' : user.role === 'landlord' ? 'Landlord' : 'Admin';
+    const since = user.createdAt ? new Date(user.createdAt).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' }) : '';
+    const logo = school && SchoolTheme.logos[school.id];
 
     return `
-      <div class="profile-page page-transition">
-
-        <!-- Profile Header -->
-        <div class="profile-header-section">
-          <div class="profile-photo-wrapper">
-            <div class="profile-avatar-large" id="profile-avatar-display"
-              style="${user.photo ? `background-image:url('${user.photo}');background-size:cover;background-position:center;font-size:0;` : ''}">
-              ${!user.photo ? user.avatar : ''}
+      <div class="profile-page pf">
+        <section class="pf-head">
+          <button class="pf-avatar" type="button" onclick="document.getElementById('pf-photo-input').click()" aria-label="Change profile photo"
+            style="${user.photo ? `background-image:url('${escapeHtml(API.fileUrl(user.photo))}')` : ''}">
+            <span class="pf-initials">${user.photo ? '' : escapeHtml(user.avatar || '')}</span>
+            <span class="pf-cam" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+          </button>
+          <input type="file" id="pf-photo-input" accept="image/jpeg,image/png,image/webp" hidden onchange="ProfilePage.uploadPhoto(this)" />
+          <div class="pf-id">
+            <h1 class="pf-name">${escapeHtml(user.fullName)}</h1>
+            <div class="pf-meta">
+              <span class="pf-status is-${st.key}" id="pf-status">${st.key === 'verified' ? '✓ ' : ''}${st.label}</span>
+              <span>${roleLabel}</span>
+              ${isStudent && user.university ? `<span class="pf-school">${logo ? `<img src="${logo}" alt="" />` : ''}${escapeHtml(school ? school.short : user.university)}</span>` : ''}
+              ${isStudent && user.yearLevel ? `<span>${escapeHtml(user.yearLevel)}</span>` : ''}
+              ${since ? `<span class="pf-since">Joined ${since}</span>` : ''}
             </div>
-            <label class="profile-photo-upload-btn" title="Change photo" onclick="document.getElementById('profile-photo-input').click()">📷</label>
-            <input type="file" id="profile-photo-input" accept="image/*" style="display:none" onchange="ProfilePage.handlePhotoUpload(this)" />
           </div>
-          <div class="profile-header-info">
-            <h1>${user.fullName} ${user.verificationBadge ? '<span class="badge badge-verified">✓ Verified</span>' : '<span class="badge badge-amber">Unverified</span>'}</h1>
-            <p>${user.role.charAt(0).toUpperCase() + user.role.slice(1)} ${user.university ? '• ' + user.university : ''} ${user.yearLevel ? '• ' + user.yearLevel : ''}</p>
-            <p style="margin-top:var(--space-1)">📧 ${user.email} • 📱 ${user.phone || 'Not set'}</p>
-          </div>
-        </div>
+        </section>
 
-        <!-- Personal Info -->
-        <div class="profile-section">
-          <h3>Personal Information</h3>
-          <form class="profile-form" onsubmit="ProfilePage.save(event)">
-            <div class="form-row">
+        <section class="pf-card">
+          <div class="pf-card-head"><h2>Your details</h2><p>Landlords see your name${isStudent ? ', school and year' : ''} when you message or apply.</p></div>
+          <form class="pf-form" onsubmit="ProfilePage.save(event)" novalidate>
+            <div class="pf-grid">
               <div class="form-group">
-                <label class="form-label">Full Name</label>
-                <input type="text" class="form-input" id="prof-name" value="${escapeHtml(user.fullName)}" required />
+                <label class="form-label" for="prof-name">Full name</label>
+                <input type="text" class="form-input" id="prof-name" value="${escapeHtml(user.fullName)}" required maxlength="80" autocomplete="name" />
               </div>
               <div class="form-group">
-                <label class="form-label">Email</label>
-                <input type="email" class="form-input" id="prof-email" value="${escapeHtml(user.email)}" readonly aria-describedby="email-note" style="background:var(--sand);color:var(--ink-2)" />
-                <small id="email-note" style="color:var(--muted)">Your sign-in email can't be changed here.</small>
+                <label class="form-label" for="prof-phone">Mobile number</label>
+                <input type="tel" class="form-input" id="prof-phone" value="${escapeHtml(user.phone || '')}" placeholder="0917 123 4567" autocomplete="tel" />
               </div>
+              <div class="form-group pf-span">
+                <label class="form-label" for="prof-email">Email</label>
+                <div class="pf-locked" id="prof-email">${escapeHtml(user.email)} ${this.lockIcon}</div>
+                <small class="pf-help">This is how you sign in, so it can't be changed here.</small>
+              </div>
+              ${isStudent ? `
+              <div class="form-group">
+                <label class="form-label" for="prof-uni">School</label>
+                ${user.verified ? `
+                  <div class="pf-locked" id="prof-uni">${escapeHtml(user.university || 'Not set')} ${this.lockIcon}</div>
+                  <small class="pf-help">Locked because your account is verified. If you transferred, contact RoomMe support.</small>`
+                : `
+                  <select class="form-select" id="prof-uni">${this.schoolOptions(user.university)}</select>
+                  <small class="pf-help">Choose carefully: your school is locked once your account is verified.</small>`}
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="prof-year">Year level</label>
+                <select class="form-select" id="prof-year">
+                  <option value="">Select year</option>
+                  ${this.YEARS.map(y => `<option ${y === user.yearLevel ? 'selected' : ''}>${y}</option>`).join('')}
+                </select>
+              </div>` : ''}
+              ${user.role === 'landlord' ? `
+              <div class="form-group pf-span">
+                <label class="form-label" for="prof-payout">How tenants pay you</label>
+                <textarea class="form-textarea" id="prof-payout" rows="3" maxlength="300" placeholder="e.g. GCash 0917 000 0000 (Angela C.) or BPI savings 0000-0000-00">${escapeHtml(user.payoutInfo || '')}</textarea>
+                <small class="pf-help">Your tenants see this when they pay rent. RoomMe never holds the money.</small>
+              </div>` : ''}
             </div>
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label">Phone</label>
-                <input type="tel" class="form-input" id="prof-phone" value="${escapeHtml(user.phone || '')}" />
-              </div>
-              ${user.role === 'tenant' ? `
-                <div class="form-group">
-                  <label class="form-label">University</label>
-                  <input type="text" class="form-input" id="prof-uni" value="${escapeHtml(user.university || '')}" />
-                </div>
-              ` : '<div class="form-group"></div>'}
-            </div>
-            ${user.role === 'landlord' ? `
-            <div class="form-group">
-              <label class="form-label" for="prof-payout">How tenants pay you</label>
-              <textarea class="form-textarea" id="prof-payout" rows="3" maxlength="300" placeholder="e.g. GCash 0917 000 0000 (Angela C.) or BPI savings 0000-0000-00">${escapeHtml(user.payoutInfo || '')}</textarea>
-              <small style="color:var(--muted)">Your tenants see this when they pay rent. RoomMe never holds the money.</small>
-            </div>` : ''}
-            <button type="submit" class="btn btn-primary">Save Changes</button>
+            <div class="pf-actions"><button type="submit" class="btn btn-primary">Save changes</button></div>
           </form>
-        </div>
+        </section>
 
-        <!-- Document Uploads -->
-        <div class="profile-section">
-          <h3>📁 Verification Documents</h3>
-          <p style="font-size:var(--font-sm);color:var(--text-secondary);margin-bottom:var(--space-5)">
-            Upload documents to get your account verified by our admin team.
-            ${user.verified ? '<span style="color:var(--accent-primary);font-weight:600">✓ Your account is already verified!</span>' : '<span style="color:var(--accent-amber);">⚠️ Not yet verified — upload documents below.</span>'}
-          </p>
+        ${user.role !== 'admin' ? `
+        <section class="pf-card" id="pf-verify">${this.verifyHtml(user)}</section>` : ''}
 
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--space-5)">
-
-            <!-- Gov ID -->
+        <section class="pf-card">
+          <div class="pf-card-head"><h2>Notifications</h2></div>
+          <div class="pf-row">
             <div>
-              <div class="form-label" style="margin-bottom:var(--space-2)">🪪 Government-Issued ID</div>
-              <div class="upload-zone" id="govid-zone" onclick="document.getElementById('govid-input').click()" style="cursor:pointer">
-                <input type="file" id="govid-input" accept="image/*,.pdf" style="display:none" onchange="ProfilePage.handleDocUpload(this,'govid-preview','govid-status')" />
-                <div id="govid-status" style="font-size:1.5rem;margin-bottom:var(--space-2)">🪪</div>
-                <div style="font-size:var(--font-sm)">Click to upload Government ID</div>
-                <div style="font-size:var(--font-xs);color:var(--text-muted);margin-top:4px">JPG, PNG, or PDF</div>
-                <button type="button" class="btn btn-secondary btn-sm" style="margin-top:0.5rem" onclick="event.stopPropagation();document.getElementById('govid-input').click()">Choose File</button>
-              </div>
-              <div id="govid-preview" style="margin-top:var(--space-2);display:none">
-                <img id="govid-img" style="max-width:100%;max-height:120px;border-radius:var(--radius-md);border:1px solid var(--border-color)" />
-                <div style="font-size:var(--font-xs);color:var(--accent-primary);margin-top:4px" id="govid-name"></div>
-              </div>
+              <div class="pf-row-title">Email notifications</div>
+              <div class="pf-help">Applications, payments, repairs, and messages that arrive while you're offline. In-app notifications always stay on.</div>
             </div>
-
-            <!-- Proof of Enrollment / Ownership -->
-            <div>
-              <div class="form-label" style="margin-bottom:var(--space-2)">${user.role === 'tenant' ? '🎓 Proof of Enrollment / Student ID' : '🏠 Proof of Property Ownership'}</div>
-              <div class="upload-zone" id="proof-zone" onclick="document.getElementById('proof-input').click()" style="cursor:pointer">
-                <input type="file" id="proof-input" accept="image/*,.pdf" style="display:none" onchange="ProfilePage.handleDocUpload(this,'proof-preview','proof-status')" />
-                <div id="proof-status" style="font-size:1.5rem;margin-bottom:var(--space-2)">${user.role === 'tenant' ? '🎓' : '🏠'}</div>
-                <div style="font-size:var(--font-sm)">${user.role === 'tenant' ? 'Click to upload Student ID or COR' : 'Click to upload ownership documents'}</div>
-                <div style="font-size:var(--font-xs);color:var(--text-muted);margin-top:4px">JPG, PNG, or PDF</div>
-                <button type="button" class="btn btn-secondary btn-sm" style="margin-top:0.5rem" onclick="event.stopPropagation();document.getElementById('proof-input').click()">Choose File</button>
-              </div>
-              <div id="proof-preview" style="margin-top:var(--space-2);display:none">
-                <img id="proof-img" style="max-width:100%;max-height:120px;border-radius:var(--radius-md);border:1px solid var(--border-color)" />
-                <div style="font-size:var(--font-xs);color:var(--accent-primary);margin-top:4px" id="proof-name"></div>
-              </div>
-            </div>
-
-            <!-- Profile Photo Upload Card -->
-            <div>
-              <div class="form-label" style="margin-bottom:var(--space-2)">📸 Profile Photo</div>
-              <div class="upload-zone" id="pfp-zone" onclick="document.getElementById('pfp-input').click()" style="cursor:pointer">
-                <input type="file" id="pfp-input" accept="image/*" style="display:none" onchange="ProfilePage.handlePhotoUpload(this)" />
-                <div style="margin:0 auto var(--space-2);width:64px;height:64px;border-radius:50%;overflow:hidden;background:var(--gradient-primary);display:flex;align-items:center;justify-content:center;font-size:1.5rem;font-weight:700;color:white"
-                  id="pfp-zone-preview">
-                  ${user.photo ? `<img src="${user.photo}" style="width:100%;height:100%;object-fit:cover" />` : user.avatar}
-                </div>
-                <div style="font-size:var(--font-sm)">Click to change profile photo</div>
-                <div style="font-size:var(--font-xs);color:var(--text-muted);margin-top:4px">JPG or PNG</div>
-                <button type="button" class="btn btn-secondary btn-sm" style="margin-top:0.5rem" onclick="event.stopPropagation();document.getElementById('pfp-input').click()">Choose File</button>
-              </div>
-            </div>
+            <label class="rm-switch"><input type="checkbox" aria-label="Email notifications" ${user.emailNotifications !== false ? 'checked' : ''} onchange="ProfilePage.setEmailNotifications(this)"><span></span></label>
           </div>
+        </section>
 
-          <button class="btn btn-primary" style="margin-top:var(--space-5)" onclick="ProfilePage.submitDocs()">📤 Submit Documents for Verification</button>
-        </div>
-
-
-
-        <!-- Notifications -->
-        <div class="profile-section">
-          <h3>🔔 Notifications</h3>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:var(--space-4)">
-            <div>
-              <div style="font-weight:600;font-size:var(--font-sm)">Email notifications</div>
-              <div style="font-size:var(--font-xs);color:var(--text-muted)">Get an email for application, payment and maintenance updates, and for messages that arrive while you're offline. In-app notifications always stay on.</div>
-            </div>
-            <label class="rm-switch"><input type="checkbox" ${user.emailNotifications !== false ? 'checked' : ''} onchange="ProfilePage.setEmailNotifications(this)"><span></span></label>
-          </div>
-        </div>
-
-        <!-- Security -->
-        <div class="profile-section">
-          <h3>🔒 Security</h3>
-          <form class="profile-form" onsubmit="ProfilePage.changePassword(event)">
-            <div class="form-row">
+        <section class="pf-card">
+          <div class="pf-card-head"><h2>Password</h2></div>
+          <form class="pf-form" onsubmit="ProfilePage.changePassword(event)">
+            <input type="text" autocomplete="username" value="${escapeHtml(user.email)}" hidden />
+            <div class="pf-grid">
               <div class="form-group">
-                <label class="form-label">Current Password</label>
-                <input type="password" class="form-input" id="pwd-current" placeholder="Enter current password" />
+                <label class="form-label" for="pwd-current">Current password</label>
+                <input type="password" class="form-input" id="pwd-current" required autocomplete="current-password" />
               </div>
               <div class="form-group">
-                <label class="form-label">New Password</label>
-                <input type="password" class="form-input" id="pwd-new" placeholder="At least 8 characters" minlength="8" />
+                <label class="form-label" for="pwd-new">New password</label>
+                <input type="password" class="form-input" id="pwd-new" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters" />
               </div>
             </div>
-            <button type="submit" class="btn btn-secondary">Change Password</button>
+            <div class="pf-actions"><button type="submit" class="btn btn-secondary">Change password</button></div>
           </form>
-        </div>
+        </section>
 
-        <!-- Delete account -->
-        <div class="profile-section">
-          <h3>Delete account</h3>
-          <p style="color:var(--ink-2);max-width:60ch;margin-bottom:14px">Your name, contact details, photos and documents are erased, and you're signed out. Payments and messages stay in the other person's records as "Deleted user". ${user.role === 'landlord' ? 'Your listings are taken down.' : ''} You need to have moved out of any room first${user.role === 'landlord' ? ', and have no current tenants' : ''}.</p>
-          <button class="btn btn-ghost" style="color:var(--rose);border:1px solid var(--line)" onclick="ProfilePage.deleteAccount()">Delete my account</button>
-        </div>
+        ${user.role !== 'admin' ? `
+        <section class="pf-card pf-danger">
+          <div class="pf-card-head"><h2>Delete account</h2>
+            <p>Your name, contact details, photos and documents are erased, and you're signed out. Payments and messages stay in the other person's records as "Deleted user". ${user.role === 'landlord' ? 'Your listings are taken down. ' : ''}You need to have moved out of any room first${user.role === 'landlord' ? ', and have no current tenants' : ''}.</p>
+          </div>
+          <button class="btn btn-ghost pf-delete" onclick="ProfilePage.deleteAccount()">Delete my account</button>
+        </section>` : ''}
+      </div>`;
+  },
 
+  lockIcon: '<svg class="pf-lock" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-label="Locked"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+
+  // Schools RoomMe knows, plus whatever the person saved before (older sign-ups typed it in)
+  schoolOptions(current) {
+    const names = Geo.universities.map(u => u.name).sort((a, b) => a.localeCompare(b));
+    if (current && !names.includes(current)) names.unshift(current);
+    return `<option value="">Select your school</option>
+      ${names.map(n => `<option ${n === current ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}
+      <option value="Other" ${current === 'Other' ? 'selected' : ''}>Other</option>`;
+  },
+
+  // ─── Verification ───────────────────────────────────────────────────────
+  verifyHtml(user) {
+    const isStudent = user.role === 'tenant';
+    const st = this.status(user);
+    if (st.key === 'verified') return `
+      <div class="pf-card-head"><h2>Verification</h2></div>
+      <div class="pf-verified">
+        <span class="pf-verified-icon" aria-hidden="true">✓</span>
+        <div><div class="pf-row-title">Your account is verified</div>
+        <div class="pf-help">${isStudent ? 'Landlords see the check next to your name.' : 'Students see the check next to your name and listings.'}</div></div>
+      </div>`;
+    if (st.key === 'review') {
+      const when = new Date(this.docs[0].uploadedAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+      return `
+      <div class="pf-card-head"><h2>Verification</h2></div>
+      <div class="pf-review">
+        <div class="pf-row-title">We're checking your documents</div>
+        <div class="pf-help">Sent ${when}: ${this.docs.map(d => escapeHtml(d.type)).join(', ')}. This usually takes a day. We'll notify you when it's done.</div>
+        <button class="btn btn-ghost btn-sm" onclick="ProfilePage.resubmit()">Send different documents</button>
+      </div>`;
+    }
+    return `
+      <div class="pf-card-head"><h2>Get verified</h2>
+        <p>${isStudent ? 'Verified students get answered faster, and landlords trust them more.' : 'Students only rent from landlords they trust. Verified landlords get a check on every listing.'}
+        Only the RoomMe team sees these files.</p></div>
+      <div class="pf-docs">
+        ${this.docTile('govid', 'Government ID', "Driver's license, passport, UMID, national ID or similar")}
+        ${this.docTile('proof', isStudent ? 'Student ID or COR' : 'Proof you can rent it out', isStudent ? 'Your school ID or certificate of registration for this term' : 'Land title, tax declaration, or the owner\'s authorization')}
       </div>
-    `;
+      <div class="pf-actions"><button class="btn btn-primary" id="pf-docs-send" onclick="ProfilePage.submitDocs()" disabled>Send for review</button></div>`;
+  },
+
+  docTile(key, title, hint) {
+    return `
+      <label class="pf-doc" for="${key}-input" id="${key}-tile">
+        <input type="file" id="${key}-input" accept="image/jpeg,image/png,image/webp,application/pdf" hidden onchange="ProfilePage.pickDoc('${key}', this)" />
+        <span class="pf-doc-title">${title}</span>
+        <span class="pf-help">${hint}</span>
+        <span class="pf-doc-file" id="${key}-file">Choose a photo or PDF</span>
+      </label>`;
+  },
+
+  pickDoc(key, input) {
+    const f = input.files && input.files[0];
+    const tile = document.getElementById(key + '-tile');
+    const label = document.getElementById(key + '-file');
+    if (f && f.size > 5 * 1024 * 1024) {
+      Toast.error('File too big', 'Use a file under 5 MB.');
+      input.value = '';
+    }
+    const ok = input.files && input.files[0];
+    tile.classList.toggle('is-picked', !!ok);
+    label.textContent = ok ? '✓ ' + ok.name : 'Choose a photo or PDF';
+    const send = document.getElementById('pf-docs-send');
+    if (send) send.disabled = !['govid', 'proof'].some(k => { const i = document.getElementById(k + '-input'); return i && i.files && i.files.length; });
+  },
+
+  resubmit() {
+    this.docs = [];
+    document.getElementById('pf-verify').innerHTML = this.verifyHtml(Auth.getCurrentUser());
+  },
+
+  async submitDocs() {
+    const btn = document.getElementById('pf-docs-send');
+    const files = [['govid', 'Government ID'], ['proof', Auth.getCurrentUser().role === 'tenant' ? 'Student ID / COR' : 'Proof of ownership']]
+      .map(([k, type]) => ({ type, file: (document.getElementById(k + '-input').files || [])[0] }))
+      .filter(x => x.file);
+    if (!files.length) return;
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      for (const { type, file } of files) {
+        const fd = new FormData();
+        fd.append('document', file);
+        fd.append('type', type);
+        await API.upload('/users/me/documents', fd);
+      }
+      Toast.success('Sent for review', "We'll notify you when your account is verified.");
+      await this.loadDocs();
+    } catch (e) {
+      Toast.error("Couldn't send", e.message);
+      btn.disabled = false; btn.textContent = 'Send for review';
+    }
+  },
+
+  async loadDocs() {
+    try { this.docs = await API.get('/users/me/documents'); } catch (e) { this.docs = []; }
+    const user = Auth.getCurrentUser();
+    const box = document.getElementById('pf-verify');
+    if (box) box.innerHTML = this.verifyHtml(user);
+    const pill = document.getElementById('pf-status');
+    if (pill) {
+      const st = this.status(user);
+      pill.className = 'pf-status is-' + st.key;
+      pill.textContent = (st.key === 'verified' ? '✓ ' : '') + st.label;
+    }
+  },
+
+  afterRender() {
+    const user = Auth.getCurrentUser();
+    if (user && user.role !== 'admin' && !user.verified) this.loadDocs();
+  },
+
+  // ─── Photo ──────────────────────────────────────────────────────────────
+  async uploadPhoto(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { Toast.error('Photo too big', 'Use a photo under 5 MB.'); input.value = ''; return; }
+    const btn = document.querySelector('.pf-avatar');
+    btn.classList.add('is-busy');
+    try {
+      const fd = new FormData();
+      fd.append('photo', file);
+      const res = await API.upload('/users/me/photo', fd);
+      const user = Auth.getCurrentUser();
+      user.photo = res.photo;
+      localStorage.setItem('roomme_user_data', JSON.stringify(user));
+      btn.style.backgroundImage = `url('${API.fileUrl(res.photo)}')`;
+      btn.querySelector('.pf-initials').textContent = '';
+      Navbar.render();
+      Toast.success('Photo updated', 'Landlords and tenants see it next to your name.');
+    } catch (e) {
+      Toast.error("Couldn't update your photo", e.message);
+    } finally {
+      btn.classList.remove('is-busy');
+      input.value = '';
+    }
   },
 
   async setEmailNotifications(input) {
@@ -176,96 +284,6 @@ const ProfilePage = {
     } catch (e) {
       input.checked = !enabled;
       Toast.error('Could not save', e.message);
-    }
-  },
-
-  handlePhotoUpload(input) {
-    if (!input.files || !input.files[0]) return;
-    const file = input.files[0];
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const dataUrl = e.target.result;
-      // Update in-memory user
-      const user = Auth.getCurrentUser();
-      if (user) {
-        user.photo = dataUrl;
-
-        // Update the avatar displays
-        const avatarDisplay = document.getElementById('profile-avatar-display');
-        if (avatarDisplay) {
-          avatarDisplay.style.backgroundImage = `url('${dataUrl}')`;
-          avatarDisplay.style.backgroundSize = 'cover';
-          avatarDisplay.style.backgroundPosition = 'center';
-          avatarDisplay.style.fontSize = '0';
-          avatarDisplay.textContent = '';
-        }
-        const pfpZonePreview = document.getElementById('pfp-zone-preview');
-        if (pfpZonePreview) {
-          pfpZonePreview.innerHTML = `<img src="${dataUrl}" style="width:100%;height:100%;object-fit:cover" />`;
-        }
-        // Re-render navbar to update top-right avatar
-        Navbar.render();
-      }
-      Toast.success('Photo Updated!', 'Your profile photo has been saved');
-    };
-    reader.readAsDataURL(file);
-  },
-
-  handleDocUpload(input, previewId, statusId) {
-    if (!input.files || !input.files[0]) return;
-    const file = input.files[0];
-    const statusEl = document.getElementById(statusId);
-    const previewDiv = document.getElementById(previewId);
-
-    if (statusEl) statusEl.textContent = '✅';
-
-    if (file.type.startsWith('image/') && previewDiv) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        previewDiv.style.display = '';
-        const imgEl = previewDiv.querySelector('img');
-        const nameEl = previewDiv.querySelector('[id$="-name"]');
-        if (imgEl) imgEl.src = e.target.result;
-        if (nameEl) nameEl.textContent = `✅ ${file.name}`;
-      };
-      reader.readAsDataURL(file);
-    } else if (previewDiv) {
-      previewDiv.style.display = '';
-      const nameEl = previewDiv.querySelector('[id$="-name"]');
-      if (nameEl) nameEl.textContent = `✅ ${file.name} (PDF)`;
-    }
-
-    Toast.info('Document Uploaded', `"${file.name}" is ready to be submitted`);
-  },
-
-  async submitDocs() {
-    const govIdInput = document.getElementById('govid-input');
-    const proofInput = document.getElementById('proof-input');
-    const hasGovId = govIdInput && govIdInput.files && govIdInput.files.length > 0;
-    const hasProof = proofInput && proofInput.files && proofInput.files.length > 0;
-
-    if (!hasGovId && !hasProof) {
-      Toast.warning('No Files', 'Please upload at least one document before submitting');
-      return;
-    }
-
-    try {
-      if (hasGovId) {
-        const fd = new FormData();
-        fd.append('document', govIdInput.files[0]);
-        fd.append('type', 'Government ID');
-        await API.upload('/users/me/documents', fd);
-      }
-      if (hasProof) {
-        const fd = new FormData();
-        fd.append('document', proofInput.files[0]);
-        fd.append('type', 'Proof of Enrollment/Ownership');
-        await API.upload('/users/me/documents', fd);
-      }
-
-      Toast.success('Documents Submitted! 🎉', 'The admin will review your documents and verify your account shortly.');
-    } catch (e) {
-      Toast.error('Upload Failed', 'There was a problem submitting your documents: ' + e.message);
     }
   },
 
@@ -294,18 +312,34 @@ const ProfilePage = {
 
   save(e) {
     e.preventDefault();
+    const user = Auth.getCurrentUser();
     const changes = {
       fullName: document.getElementById('prof-name').value.trim(),
       phone: document.getElementById('prof-phone').value.trim(),
     };
     const uniEl = document.getElementById('prof-uni');
-    if (uniEl) changes.university = uniEl.value.trim();
+    if (uniEl && uniEl.tagName === 'SELECT') changes.university = uniEl.value;
+    const yearEl = document.getElementById('prof-year');
+    if (yearEl) changes.yearLevel = yearEl.value;
     const payoutEl = document.getElementById('prof-payout');
     if (payoutEl) changes.payoutInfo = payoutEl.value;
     if (!changes.fullName) { Toast.error('Name needed', 'Enter your full name'); return; }
-    this.persist(changes, e.submitter || e.target.querySelector('button[type="submit"]'), 'Profile saved', 'Your details are up to date.');
+    if (changes.phone && !/^[0-9+()\-\s]{7,20}$/.test(changes.phone)) { Toast.error('Check your number', 'Enter a valid mobile number'); return; }
+    const schoolChanged = 'university' in changes && changes.university !== (user.university || '');
+    this.persist(changes, e.submitter || e.target.querySelector('button[type="submit"]'), 'Profile saved', 'Your details are up to date.')
+      .then(ok => {
+        if (!ok) return;
+        // A new school changes the site's colors and the walking distances
+        if (schoolChanged) { Geo.setSchoolId(''); Router.refresh(); }
+        else this.refreshHeader();
+      });
   },
 
+  refreshHeader() {
+    const user = Auth.getCurrentUser();
+    const name = document.querySelector('.pf-name');
+    if (name) name.textContent = user.fullName;
+  },
 
   deleteAccount() {
     Modal.show('Delete your account?', `
@@ -350,7 +384,7 @@ const ProfilePage = {
     } catch (err) {
       Toast.error("Password not changed", err.message);
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Change Password'; }
+      if (btn) { btn.disabled = false; btn.textContent = 'Change password'; }
     }
   }
 };

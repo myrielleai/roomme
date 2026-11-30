@@ -11,7 +11,7 @@ const PropertyDetailPage = {
     const landlord = USERS_DATA.find(u => u.id === p.landlordId);
     const user = Auth.getCurrentUser();
     const photoUrls = (p.photos || []).map(url => API.fileUrl(url));
-    const myApp = user && user.role === 'tenant' ? APPLICATIONS_DATA.find(a => a.tenantId === user.id && a.propertyId === p.id && ['Pending','Approved','Moving Out'].includes(a.status)) : null;
+    const myApp = user && user.role === 'tenant' ? APPLICATIONS_DATA.find(a => a.tenantId === user.id && a.propertyId === p.id && ['Pending','Accepted','Approved','Moving Out'].includes(a.status)) : null;
     const hasApplied = !!myApp;
     window.__galleryPhotos = photoUrls;
     window.__galleryPropId = p.id;
@@ -43,6 +43,9 @@ const PropertyDetailPage = {
       hasApplied ? (myApp.status === 'Pending'
         ? `<div class="applied-note">You've applied. The landlord will reply in Messages.</div>
            <button class="btn btn-secondary" onclick="Router.navigate('/applications')">View your application</button>`
+        : myApp.status === 'Accepted'
+        ? `<div class="applied-note">You got this room. Sign your contract to confirm.</div>
+           <button class="btn btn-primary" onclick="Router.navigate('/contract/${myApp.id}')">Review and sign contract</button>`
         : `<div class="applied-note">${myApp.status === 'Moving Out' ? "You're moving out of this room." : 'You rent this room.'}</div>
            <button class="btn btn-secondary" onclick="Router.navigate('/applications')">Manage your tenancy</button>`) :
       p.availableSlots === 0 ? `<button class="btn btn-secondary" disabled>No slots open right now</button>` :
@@ -72,7 +75,7 @@ const PropertyDetailPage = {
               <div><dt>Room type</dt><dd>${escapeHtml(p.type)}</dd></div>
               <div><dt>Fits</dt><dd>${p.capacity} ${p.capacity > 1 ? 'people' : 'person'}</dd></div>
               <div><dt>Open slots</dt><dd>${p.availableSlots} of ${p.capacity}</dd></div>
-              <div><dt>Rating</dt><dd>${p.reviews ? `${p.rating} <span style="color:var(--muted);font-weight:500">(${p.reviews})</span>` : 'New'}</dd></div>
+              <div><dt>Lease</dt><dd>${Lease.termsLabel(p.leaseTerms)}</dd></div>
             </dl>
 
             <section class="d-section" id="location-section">
@@ -132,7 +135,7 @@ const PropertyDetailPage = {
               <div class="host">
                 <div class="av" style="${landlord.photo ? `background-image:url('${escapeHtml(API.fileUrl(landlord.photo))}');font-size:0` : ''}">${landlord.photo ? '' : escapeHtml(landlord.avatar)}</div>
                 <div>
-                  <div class="nm">${escapeHtml(landlord.fullName)}${landlord.verificationBadge ? Geo.checkIcon.replace('Verified listing', 'ID verified') : ''}</div>
+                  <div class="nm">${user ? `<a href="#/user/${landlord.id}">${escapeHtml(landlord.fullName)}</a>` : escapeHtml(landlord.fullName)}${landlord.verificationBadge ? Geo.checkIcon.replace('Verified listing', 'ID verified') : ''}</div>
                   <div class="meta">Landlord with ${listings} listing${listings === 1 ? '' : 's'}</div>
                 </div>
               </div>` : ''}
@@ -197,6 +200,8 @@ const PropertyDetailPage = {
           <div class="form-group"><label class="form-label" for="ed-slots">Open slots</label>
             <input class="form-input" id="ed-slots" type="number" min="0" required value="${p.availableSlots}" /></div>
         </div>
+        <div class="form-group"><span class="form-label">Lease terms you offer</span>${Lease.checkboxes('ed-lease', p.leaseTerms || [6, 12])}
+          <small style="color:var(--muted)">Changes apply to new applications. Signed contracts keep their term.</small></div>
         <div class="form-group"><label class="form-label" for="ed-desc">Description</label>
           <textarea class="form-textarea" id="ed-desc" rows="4" maxlength="2000">${escapeHtml(p.description || '')}</textarea></div>
         <p style="font-size:0.88rem;color:var(--muted)">A new price applies to rent bills created from now on.</p>
@@ -207,6 +212,11 @@ const PropertyDetailPage = {
   async saveListing(id) {
     const btn = document.getElementById('ed-save');
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+    if (!Lease.readCheckboxes('ed-lease').length) {
+      Toast.error('Pick a lease term', 'Offer 6 months, 1 year, or both.');
+      if (btn) { btn.disabled = false; btn.textContent = 'Save changes'; }
+      return;
+    }
     try {
       await API.put(`/properties/${id}`, {
         title: document.getElementById('ed-title').value.trim(),
@@ -214,6 +224,7 @@ const PropertyDetailPage = {
         capacity: Number(document.getElementById('ed-cap').value),
         availableSlots: Number(document.getElementById('ed-slots').value),
         description: document.getElementById('ed-desc').value.trim(),
+        leaseTerms: Lease.readCheckboxes('ed-lease'),
       });
       Modal.close();
       Toast.success('Listing updated', 'Students see the new details now.');
@@ -332,41 +343,56 @@ const PropertyDetailPage = {
     const user = Auth.getCurrentUser();
     if (!user) { Router.navigate('/login'); return; }
 
-    const existing = APPLICATIONS_DATA.find(a => a.tenantId === user.id && a.propertyId === propertyId && ['Pending','Approved','Moving Out'].includes(a.status));
+    const existing = APPLICATIONS_DATA.find(a => a.tenantId === user.id && a.propertyId === propertyId && ['Pending','Accepted','Approved','Moving Out'].includes(a.status));
     if (existing) {
       Toast.warning('Already Applied', 'You have already applied for this property');
       return;
     }
 
-    Modal.show('Apply for this Property', `
-      <form onsubmit="PropertyDetailPage.submitApplication(event, '${propertyId}')" style="display:flex;flex-direction:column;gap:var(--space-4)">
+    const p = PROPERTIES_DATA.find(x => x.id === propertyId);
+    const terms = (p && p.leaseTerms) || Lease.TERMS;
+    Modal.show('Apply for this room', `
+      <form onsubmit="PropertyDetailPage.submitApplication(event, '${propertyId}')" class="apply-form">
+        <fieldset class="form-group">
+          <legend class="form-label">How long do you want to stay?</legend>
+          <div class="lease-choices">
+            ${terms.map((t, i) => `<label class="lease-choice"><input type="radio" name="apply-lease" value="${t}" ${i === terms.length - 1 ? 'checked' : ''} /><span>${Lease.label(t)}</span></label>`).join('')}
+          </div>
+          ${terms.length === 1 ? `<small style="color:var(--muted)">This landlord only offers ${Lease.label(terms[0])}.</small>` : ''}
+        </fieldset>
         <div class="form-group">
-          <label class="form-label">Message to Landlord</label>
-          <textarea class="form-textarea" id="apply-message" placeholder="Introduce yourself and explain why you're a good tenant..." required></textarea>
+          <label class="form-label" for="apply-movein">When would you like to move in?</label>
+          <input class="form-input" type="date" id="apply-movein" min="${Lease.addDays(0)}" max="${Lease.addDays(180)}" value="${Lease.addDays(14)}" required />
+          <small style="color:var(--muted)">The landlord confirms the date in your contract.</small>
         </div>
-        <div style="padding:0.75rem;background:rgba(31,92,75,0.05);border:1px solid rgba(31,92,75,0.1);border-radius:var(--radius-md);font-size:var(--font-sm);color:var(--text-secondary)">
-          ℹ️ Your profile information (name, university, year level) will be shared with the landlord.
+        <div class="form-group">
+          <label class="form-label" for="apply-message">Message to the landlord</label>
+          <textarea class="form-textarea" id="apply-message" maxlength="1000" placeholder="Introduce yourself: your course, your schedule, and anything they should know." required></textarea>
         </div>
-        <button type="submit" class="btn btn-primary w-full">Submit Application</button>
+        <p class="apply-note">The landlord sees your name, school and year level. If they accept, you'll get a contract to read and sign before you pay anything.</p>
+        <button type="submit" class="btn btn-primary w-full" id="apply-send">Send application</button>
       </form>
     `);
   },
 
   async submitApplication(e, propertyId) {
     e.preventDefault();
-    const user = Auth.getCurrentUser();
-    
+    const btn = document.getElementById('apply-send');
+    const lease = document.querySelector('input[name="apply-lease"]:checked');
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
     try {
       await API.post('/applications', {
         propertyId,
-        message: document.getElementById('apply-message').value
+        leaseMonths: lease ? Number(lease.value) : undefined,
+        desiredMoveIn: document.getElementById('apply-movein').value,
+        message: document.getElementById('apply-message').value.trim(),
       });
-      
       Modal.close();
-      Toast.success('Application Received', 'Your application has been submitted to the landlord.');
+      Toast.success('Application sent', "The landlord will reply in Messages. If they accept, you'll get a contract to sign.");
       Router.navigate('/applications');
-    } catch (e) {
-      Toast.error('Submission Failed', e.message);
+    } catch (err) {
+      Toast.error("Application not sent", err.message);
+      if (btn) { btn.disabled = false; btn.textContent = 'Send application'; }
     }
   },
 

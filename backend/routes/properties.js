@@ -31,6 +31,7 @@ function parseProperty(p) {
     hiddenByAdmin: !!p.hiddenByAdmin,
     listed: p.listed !== 0,
     deleted: !!p.deleted,
+    leaseTerms: require('../services/contract').leaseTermsOf(p),
     nearestUniversity: (() => {
       const n = geo.nearestUniversity(p.lat, p.lng);
       return n ? { id: n.id, name: n.short, km: Math.round(n.km * 100) / 100 } : null;
@@ -51,6 +52,16 @@ function forViewer(p, user) {
     if (out.lat != null) { out.lat = Math.round(out.lat * 200) / 200; out.lng = Math.round(out.lng * 200) / 200; }
   }
   return out;
+}
+
+// Lease terms arrive as [6,12], "6,12" or '["6","12"]' (forms); keep only 6 and 12
+function parseTerms(v) {
+  if (v === undefined || v === null || v === '') return [6, 12];
+  let list = v;
+  if (typeof v === 'string') { try { list = JSON.parse(v); } catch (e) { list = v.split(','); } }
+  if (!Array.isArray(list)) list = [list];
+  const terms = [...new Set(list.map(Number))].filter(n => n === 6 || n === 12).sort((a, b) => a - b);
+  return terms.length ? terms : null;
 }
 
 // Listings RoomMe took down (hidden by an admin, or the landlord is suspended)
@@ -105,6 +116,8 @@ router.post('/', requireAuth, upload.fields([{ name: 'photos', maxCount: 5 }, { 
   if (!title || !address || !price || !type) return res.status(400).json({ error: 'Missing required fields' });
   if (!(Number(price) > 0) || !(Number(capacity) >= 1)) return res.status(400).json({ error: 'Enter a price and a capacity of at least 1' });
   const pin = validCoords(req.body.lat, req.body.lng);
+  const leaseTerms = parseTerms(req.body.leaseTerms);
+  if (!leaseTerms) return res.status(400).json({ error: 'Offer at least one lease term: 6 months or 1 year' });
   const uploadedPhotos = (req.files.photos || []).map(f => `data:${f.mimetype};base64,${f.buffer.toString('base64')}`);
   const certificateFile = req.files.certificate ? req.files.certificate[0] : null;
   const certificateUrl = certificateFile ? `data:${certificateFile.mimetype};base64,${certificateFile.buffer.toString('base64')}` : null;
@@ -121,6 +134,7 @@ router.post('/', requireAuth, upload.fields([{ name: 'photos', maxCount: 5 }, { 
     JSON.stringify(uploadedPhotos), req.user.id,
     genderPreference || 'Any', null, certificateUrl, pin ? pin.lat : null, pin ? pin.lng : null,
     new Date().toISOString().split('T')[0]);
+  db.prepare('UPDATE properties SET leaseTerms = ? WHERE id = ?').run(JSON.stringify(leaseTerms), id);
   // No pin dropped? Look the address up in the background.
   if (!pin) geo.geocodeProperty(id, address);
   notifyAdmins({ type: 'verification', icon: '🏠', iconBg: 'rgba(245,158,11,0.1)',
@@ -136,6 +150,11 @@ router.put('/:id', requireAuth, (req, res) => {
   const { title, address, location, price, capacity, type, description, genderPreference } = req.body;
   // Only admins can mark a listing verified (landlords used to be able to verify themselves)
   const verified = req.user.role === 'admin' ? req.body.verified : undefined;
+  if (req.body.leaseTerms !== undefined) {
+    const terms = parseTerms(req.body.leaseTerms);
+    if (!terms) return res.status(400).json({ error: 'Offer at least one lease term: 6 months or 1 year' });
+    db.prepare('UPDATE properties SET leaseTerms = ? WHERE id = ?').run(JSON.stringify(terms), req.params.id);
+  }
   if (typeof req.body.listed === 'boolean') db.prepare('UPDATE properties SET listed = ? WHERE id = ?').run(req.body.listed ? 1 : 0, req.params.id);
   const num = v => (v === undefined || v === null || v === '' ? null : Number(v));
   const cap = num(capacity) ?? p.capacity;
@@ -159,7 +178,7 @@ router.delete('/:id', requireAuth, (req, res) => {
   const p = db.prepare('SELECT * FROM properties WHERE id = ?').get(req.params.id);
   if (!p) return res.status(404).json({ error: 'Not found' });
   if (req.user.role !== 'admin' && p.landlordId !== req.user.id) return res.status(403).json({ error: 'Forbidden' });
-  const tenants = db.prepare("SELECT COUNT(*) AS n FROM applications WHERE propertyId = ? AND status IN ('Approved','Moving Out')").get(p.id).n;
+  const tenants = db.prepare("SELECT COUNT(*) AS n FROM applications WHERE propertyId = ? AND status IN ('Accepted','Approved','Moving Out')").get(p.id).n;
   if (tenants) return res.status(409).json({ error: `${tenants} tenant${tenants > 1 ? 's live' : ' lives'} here. End their tenancy first, or hide the listing instead.` });
   // Keep the record (past payments and requests point to it), but take it off RoomMe
   db.prepare('UPDATE properties SET deleted = 1, listed = 0 WHERE id = ?').run(p.id);

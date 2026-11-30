@@ -124,6 +124,10 @@ const Router = {
       if (PropertyDetailPage.afterRender) PropertyDetailPage.afterRender(id);
       window.scrollTo(0, 0);
       return;
+    } else if (hash.startsWith('/contract/')) {
+      html = await ContractPage.render(hash.split('/contract/')[1]);
+    } else if (hash.startsWith('/user/')) {
+      html = await UserProfilePage.render(hash.split('/user/')[1]);
     } else if (hash === '/roommates') {
       // Roommate matching was removed; old links land on the dashboard
       this.navigate('/dashboard');

@@ -1,7 +1,10 @@
 // Tenancy rules in one place.
 //
 // An application's status is also the tenancy's status:
-//   Pending ──► Approved (renting) ──► Moving Out (notice given) ──► Ended (moved out)
+//   Pending ──► Accepted (contract sent, waiting for the student to sign)
+//                   ├──► Approved (signed: renting) ──► Moving Out (notice given) ──► Ended (moved out)
+//                   ├──► Withdrawn (student declined the contract)
+//                   └──► Rejected  (landlord took the offer back)
 //      │            ▲                        │
 //      │            └──── notice cancelled ──┘
 //      ├──► Rejected   (landlord said no; the student may apply again)
@@ -10,7 +13,7 @@ const { v4: uuid } = require('uuid');
 const db = require('../database');
 
 const ACTIVE = ['Approved', 'Moving Out'];        // living there now
-const OPEN = ['Pending', ...ACTIVE];              // blocks a second application for the same room
+const OPEN = ['Pending', 'Accepted', ...ACTIVE];  // blocks a second application for the same room
 
 const today = () => new Date().toISOString().slice(0, 10);
 const isoDate = s => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + 'T00:00:00Z'))) ? s : null;
@@ -61,7 +64,12 @@ function cancelRentAfter(app, lastDay) {
 // Anyone with an active tenancy (as tenant, or as landlord of an occupied room)
 function hasActiveTenancy(userId) {
   return !!db.prepare(`SELECT a.id FROM applications a
-    WHERE a.status IN ('Approved','Moving Out') AND (a.tenantId = ? OR a.landlordId = ?) LIMIT 1`).get(userId, userId);
+    WHERE a.status IN ('Accepted','Approved','Moving Out') AND (a.tenantId = ? OR a.landlordId = ?) LIMIT 1`).get(userId, userId);
 }
 
-module.exports = { ACTIVE, OPEN, today, isoDate, ensureMonthlyRent, cancelRentAfter, hasActiveTenancy };
+// Give a reserved or occupied slot back to the listing (never above capacity)
+function freeSlot(propertyId) {
+  db.prepare('UPDATE properties SET availableSlots = MIN(capacity, availableSlots + 1), available = 1 WHERE id = ?').run(propertyId);
+}
+
+module.exports = { freeSlot, ACTIVE, OPEN, today, isoDate, ensureMonthlyRent, cancelRentAfter, hasActiveTenancy };

@@ -22,15 +22,37 @@ function sanitizeUser(u) {
   return safe;
 }
 
+const YEAR_LEVELS = ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year', 'Graduate'];
+
 // GET /api/users/me
 router.get('/me', requireAuth, (req, res) => {
   res.json(sanitizeUser(req.user));
 });
 
+// GET /api/users/me/documents — what you've sent for verification (names and dates, not the files)
+router.get('/me/documents', requireAuth, (req, res) => {
+  res.json(db.prepare('SELECT type, fileName, uploadedAt FROM documents WHERE userId = ? ORDER BY uploadedAt DESC').all(req.user.id));
+});
+
 // PUT /api/users/me
 router.put('/me', requireAuth, (req, res) => {
-  const { fullName, phone, university, yearLevel } = req.body;
+  const { fullName, phone } = req.body;
+  let { university, yearLevel } = req.body;
   const lifestyle = null; // roommate preferences were removed
+  // A verified student's school is locked: verification checked their enrollment there
+  if (typeof university === 'string') {
+    university = university.trim().slice(0, 120);
+    if (req.user.verified && university !== (req.user.university || '')) {
+      return res.status(409).json({ error: 'Your school is locked because your account is verified. If you transferred, contact RoomMe support.' });
+    }
+  }
+  if (typeof yearLevel === 'string' && yearLevel && !YEAR_LEVELS.includes(yearLevel)) {
+    return res.status(400).json({ error: 'Choose a year level from the list' });
+  }
+  if (typeof fullName === 'string' && fullName.trim().length > 80) return res.status(400).json({ error: 'Use a shorter name' });
+  if (typeof phone === 'string' && phone && !/^[0-9+()\-\s]{7,20}$/.test(phone.trim())) {
+    return res.status(400).json({ error: 'Enter a valid phone number' });
+  }
   // Changing the login email needs a re-verification flow that doesn't exist yet
   if (req.body.email && req.body.email.trim().toLowerCase() !== String(req.user.email).toLowerCase()) {
     return res.status(400).json({ error: "Email can't be changed yet. Contact support if you need to." });
@@ -54,6 +76,7 @@ router.put('/me', requireAuth, (req, res) => {
 // POST /api/users/me/photo
 router.post('/me/photo', requireAuth, upload.single('photo'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+  if (!/^image\/(jpeg|png|webp)$/.test(req.file.mimetype)) return res.status(400).json({ error: 'Use a JPG, PNG or WebP photo' });
   const url = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
   db.prepare('UPDATE users SET photo = ? WHERE id = ?').run(url, req.user.id);
   res.json({ success: true, photo: url });
@@ -62,6 +85,8 @@ router.post('/me/photo', requireAuth, upload.single('photo'), (req, res) => {
 // POST /api/users/me/documents
 router.post('/me/documents', requireAuth, upload.single('document'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+  if (req.user.verified) return res.status(409).json({ error: 'Your account is already verified' });
+  if (!/^(image\/(jpeg|png|webp|heic)|application\/pdf)$/.test(req.file.mimetype)) return res.status(400).json({ error: 'Upload a JPG, PNG or PDF' });
   const { type } = req.body;
   const url = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
   const docId = 'doc_' + uuid();
@@ -91,6 +116,30 @@ function publicProfile(u) {
   if (s.role === 'landlord') pub.payoutInfo = s.payoutInfo || ''; // how tenants pay this landlord
   return pub;
 }
+
+// GET /api/users/:id/profile — someone's public profile (signed-in users only).
+// Contact details stay private: people talk through Messages, and phone numbers
+// are shared only on a signed contract.
+router.get('/:id/profile', requireAuth, (req, res) => {
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
+  if (!u || u.deactivated || (u.banned && req.user.role !== 'admin') || u.role === 'admin') return res.status(404).json({ error: 'Profile not found' });
+  const profile = publicProfile(u);
+  delete profile.payoutInfo;
+  if (u.role === 'landlord') {
+    const banned = !!u.banned;
+    profile.listings = banned ? [] : db.prepare(`SELECT id, title, location, price, photos, verified, availableSlots, capacity, leaseTerms
+        FROM properties WHERE landlordId = ? AND deleted = 0 AND listed != 0 AND COALESCE(hiddenByAdmin, 0) = 0 ORDER BY createdAt DESC`).all(u.id)
+      .map(p => {
+        const photos = JSON.parse(p.photos || '[]');
+        return { ...p, photos: undefined, photo: photos[0] || null, verified: !!p.verified };
+      });
+    profile.tenantsHosted = db.prepare("SELECT COUNT(DISTINCT tenantId) AS n FROM applications WHERE landlordId = ? AND status IN ('Approved','Moving Out','Ended')").get(u.id).n;
+  } else {
+    profile.staysCompleted = db.prepare("SELECT COUNT(*) AS n FROM applications WHERE tenantId = ? AND status = 'Ended'").get(u.id).n;
+    profile.renting = !!db.prepare("SELECT id FROM applications WHERE tenantId = ? AND status IN ('Approved','Moving Out') LIMIT 1").get(u.id);
+  }
+  res.json(profile);
+});
 
 // GET /api/users — admins get full records; everyone else gets public profiles only
 router.get('/', requireAuth, (req, res) => {

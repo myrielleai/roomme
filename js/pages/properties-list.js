@@ -91,7 +91,7 @@ const PropertiesListPage = {
     const isFav = typeof FavoritesPage !== 'undefined' && user && FavoritesPage.isFavorite(p.id);
     const isFull = p.availableSlots === 0;
     const photo = p.photos && p.photos[0] ? API.fileUrl(p.photos[0]) : '';
-    const myApp = user && user.role === 'tenant' && APPLICATIONS_DATA.find(a => a.tenantId === user.id && a.propertyId === p.id && ['Pending','Approved','Moving Out'].includes(a.status));
+    const myApp = user && user.role === 'tenant' && APPLICATIONS_DATA.find(a => a.tenantId === user.id && a.propertyId === p.id && ['Pending','Accepted','Approved','Moving Out'].includes(a.status));
     const hasApplied = !!myApp;
     const area = isLoggedIn ? p.address : p.location;
 

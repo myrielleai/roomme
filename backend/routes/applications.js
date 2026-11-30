@@ -4,6 +4,9 @@ const db = require('../database');
 const requireAuth = require('../middleware/auth');
 const { createNotification } = require('../services/notify');
 const T = require('../services/tenancy');
+const C = require('../services/contract');
+
+const addDays = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
 // GET /api/applications
 router.get('/', requireAuth, (req, res) => {
@@ -22,7 +25,9 @@ router.get('/', requireAuth, (req, res) => {
   const enriched = apps.map(a => {
     const tenant = db.prepare('SELECT id, fullName, avatar, photo, university, yearLevel, verificationBadge FROM users WHERE id = ?').get(a.tenantId);
     const property = db.prepare('SELECT id, title, address, type, price FROM properties WHERE id = ?').get(a.propertyId);
-    return { ...a, tenant, property };
+    const c = db.prepare('SELECT id, status, terms, tenantSignedAt FROM contracts WHERE applicationId = ?').get(a.id);
+    const contract = c ? { id: c.id, status: c.status, endDate: JSON.parse(c.terms).endDate, tenantSignedAt: c.tenantSignedAt } : null;
+    return { ...a, tenant, property, contract };
   });
   res.json(enriched);
 });
@@ -39,15 +44,24 @@ router.post('/', requireAuth, (req, res) => {
   if (property.availableSlots <= 0) return res.status(409).json({ error: 'This room is full right now' });
 
   // A rejected, withdrawn or finished application doesn't stop a new one
-  const open = db.prepare(`SELECT status FROM applications WHERE tenantId = ? AND propertyId = ? AND status IN ('Pending','Approved','Moving Out')`).get(req.user.id, propertyId);
+  const open = db.prepare(`SELECT status FROM applications WHERE tenantId = ? AND propertyId = ? AND status IN ('Pending','Accepted','Approved','Moving Out')`).get(req.user.id, propertyId);
   if (open) {
-    return res.status(409).json({ error: open.status === 'Pending' ? 'You already applied for this room' : 'You already rent this room' });
+    return res.status(409).json({ error: open.status === 'Pending' ? 'You already applied for this room'
+      : open.status === 'Accepted' ? 'The landlord already sent you a contract for this room' : 'You already rent this room' });
+  }
+  // How long they want to stay, and when they'd like to move in
+  const terms = C.leaseTermsOf(property);
+  const leaseMonths = Number(req.body.leaseMonths) || terms[0];
+  if (!terms.includes(leaseMonths)) return res.status(400).json({ error: `This room is offered for ${terms.map(t => t === 12 ? '1 year' : t + ' months').join(' or ')}` });
+  const desiredMoveIn = T.isoDate(req.body.desiredMoveIn) || null;
+  if (desiredMoveIn && (desiredMoveIn < T.today() || desiredMoveIn > addDays(180))) {
+    return res.status(400).json({ error: 'Pick a move-in date within the next 6 months' });
   }
 
   const id = 'app_' + uuid();
   const now = new Date().toISOString();
-  db.prepare('INSERT INTO applications (id, tenantId, propertyId, landlordId, status, message, submittedAt, updatedAt) VALUES (?,?,?,?,?,?,?,?)').run(
-    id, req.user.id, propertyId, property.landlordId, 'Pending', (message || '').toString().slice(0, 1000), now, now);
+  db.prepare('INSERT INTO applications (id, tenantId, propertyId, landlordId, status, message, submittedAt, updatedAt, leaseMonths, desiredMoveIn) VALUES (?,?,?,?,?,?,?,?,?,?)').run(
+    id, req.user.id, propertyId, property.landlordId, 'Pending', (message || '').toString().slice(0, 1000), now, now, leaseMonths, desiredMoveIn);
 
   createNotification({ userId: property.landlordId, type: 'application', icon: '📋', iconBg: 'rgba(99,102,241,0.1)',
     title: 'New application', message: `${req.user.fullName} applied for "${property.title}".`, link: '/applications' });
@@ -66,42 +80,119 @@ function loadForActor(req, res) {
   return { app, property, isTenant, isLandlord, isAdmin };
 }
 
-// PUT /api/applications/:id — landlord accepts or rejects a pending application
+// PUT /api/applications/:id — landlord accepts (sending a signed contract) or declines.
+// Accepting: { status: 'Accepted', moveInDate, leaseMonths, extraTerms, signature }
 router.put('/:id', requireAuth, (req, res) => {
   const ctx = loadForActor(req, res); if (!ctx) return;
   const { app, property, isLandlord, isAdmin } = ctx;
   if (!isLandlord && !isAdmin) return res.status(403).json({ error: 'Only the landlord can decide on applications' });
 
-  const { status } = req.body;
-  if (!['Approved', 'Rejected'].includes(status)) return res.status(400).json({ error: 'Status must be Approved or Rejected' });
+  let { status } = req.body;
+  if (status === 'Approved') status = 'Accepted'; // older clients
+  if (!['Accepted', 'Rejected'].includes(status)) return res.status(400).json({ error: 'Status must be Accepted or Rejected' });
   if (app.status !== 'Pending') return res.status(409).json({ error: `This application was already ${app.status.toLowerCase()}` });
-  if (status === 'Approved' && property.availableSlots <= 0) return res.status(409).json({ error: 'No open slots left in this room' });
   const now = new Date().toISOString();
 
-  if (status === 'Approved') {
-    // Move-in is a week out by default; the deposit and advance are due then
-    const due = new Date(); due.setDate(due.getDate() + 7);
-    const dueStr = due.toISOString().slice(0, 10);
-    db.prepare('UPDATE applications SET status = ?, updatedAt = ?, moveInDate = ? WHERE id = ?').run(status, now, dueStr, app.id);
-    db.prepare('UPDATE properties SET availableSlots = MAX(0, availableSlots - 1) WHERE id = ?').run(app.propertyId);
-    db.prepare('UPDATE properties SET available = CASE WHEN availableSlots > 0 THEN 1 ELSE 0 END WHERE id = ?').run(app.propertyId);
-
-    const insert = db.prepare('INSERT INTO payments (id, tenantId, landlordId, propertyId, amount, month, dueDate, status, createdAt) VALUES (?,?,?,?,?,?,?,?,?)');
-    insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, property.price, '1st Month Advance', dueStr, 'Pending', now);
-    insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, property.price, 'Security Deposit (Pt 1)', dueStr, 'Pending', now);
-    insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, property.price, 'Security Deposit (Pt 2)', dueStr, 'Pending', now);
-  } else {
-    db.prepare('UPDATE applications SET status = ?, updatedAt = ? WHERE id = ?').run(status, now, app.id);
+  if (status === 'Rejected') {
+    db.prepare('UPDATE applications SET status = ?, updatedAt = ? WHERE id = ?').run('Rejected', now, app.id);
+    createNotification({ userId: app.tenantId, type: 'application', icon: '❌', iconBg: 'rgba(200,67,58,0.1)',
+      title: 'Application not accepted',
+      message: `Your application for "${property.title}" wasn't accepted. You can apply again later or try other rooms.`, link: '/applications' });
+    return res.json({ success: true });
   }
 
-  createNotification({ userId: app.tenantId, type: 'application', icon: status === 'Approved' ? '✅' : '❌',
-    iconBg: status === 'Approved' ? 'rgba(31,92,75,0.1)' : 'rgba(200,67,58,0.1)',
-    title: status === 'Approved' ? 'Application approved' : 'Application not accepted',
-    message: status === 'Approved'
-      ? `You're in for "${property.title}". Your deposit and advance are due before move-in.`
-      : `Your application for "${property.title}" wasn't accepted. You can apply again later or try other rooms.`,
-    link: '/applications' });
+  if (property.availableSlots <= 0) return res.status(409).json({ error: 'No open slots left in this room' });
+  const moveInDate = T.isoDate(req.body.moveInDate);
+  if (!moveInDate) return res.status(400).json({ error: 'Pick a move-in date' });
+  if (moveInDate < T.today()) return res.status(400).json({ error: "The move-in date can't be in the past" });
+  if (moveInDate > addDays(180)) return res.status(400).json({ error: 'Pick a move-in date within the next 6 months' });
+  const leaseMonths = Number(req.body.leaseMonths) || app.leaseMonths || C.leaseTermsOf(property)[0];
+  if (!C.TERMS.includes(leaseMonths)) return res.status(400).json({ error: 'The lease must be 6 months or 1 year' });
+  const landlord = db.prepare('SELECT * FROM users WHERE id = ?').get(property.landlordId);
+  const tenant = db.prepare('SELECT * FROM users WHERE id = ?').get(app.tenantId);
+  if (!tenant || tenant.deactivated || tenant.banned) return res.status(409).json({ error: "This student's account isn't active anymore" });
+  if (!isAdmin && !C.sameName(req.body.signature, landlord.fullName)) {
+    return res.status(400).json({ error: `Sign by typing your full name exactly as it appears on your profile: ${landlord.fullName}` });
+  }
 
+  const terms = C.build({ property, landlord, tenant, moveInDate, leaseMonths, extraTerms: req.body.extraTerms });
+  C.create(app, terms, String(req.body.signature || landlord.fullName).trim());
+  db.prepare('UPDATE applications SET status = ?, updatedAt = ?, moveInDate = ?, leaseMonths = ? WHERE id = ?')
+    .run('Accepted', now, moveInDate, leaseMonths, app.id);
+  // Hold the slot while the student reads and signs
+  db.prepare('UPDATE properties SET availableSlots = MAX(0, availableSlots - 1) WHERE id = ?').run(app.propertyId);
+  db.prepare('UPDATE properties SET available = CASE WHEN availableSlots > 0 THEN 1 ELSE 0 END WHERE id = ?').run(app.propertyId);
+
+  createNotification({ userId: app.tenantId, type: 'application', icon: '📝', iconBg: 'rgba(31,92,75,0.1)',
+    title: 'You got the room! Sign your contract',
+    message: `${landlord.fullName} accepted you for "${property.title}". Read and sign the contract to confirm your move-in.`,
+    link: '/contract/' + app.id });
+  res.json({ success: true });
+});
+
+// GET /api/applications/:id/contract — the two people on it (and admins)
+router.get('/:id/contract', requireAuth, (req, res) => {
+  const ctx = loadForActor(req, res); if (!ctx) return;
+  const contract = C.forApplication(ctx.app.id);
+  if (!contract) return res.status(404).json({ error: 'There is no contract for this application yet' });
+  res.json({ ...contract, application: { id: ctx.app.id, status: ctx.app.status } });
+});
+
+// POST /api/applications/:id/contract/sign { signature, agree } — the student signs
+router.post('/:id/contract/sign', requireAuth, (req, res) => {
+  const ctx = loadForActor(req, res); if (!ctx) return;
+  const { app, property, isTenant } = ctx;
+  if (!isTenant) return res.status(403).json({ error: 'Only the student signs here' });
+  const contract = C.forApplication(app.id);
+  if (!contract || app.status !== 'Accepted' || contract.status !== 'sent') return res.status(409).json({ error: 'This contract is not waiting for your signature' });
+  if (req.body.agree !== true) return res.status(400).json({ error: 'Tick the box to confirm you agree to the contract' });
+  if (!C.sameName(req.body.signature, req.user.fullName)) {
+    return res.status(400).json({ error: `Sign by typing your full name exactly as it appears on your profile: ${req.user.fullName}` });
+  }
+  const now = new Date().toISOString();
+  db.prepare("UPDATE contracts SET status = 'signed', tenantSignedName = ?, tenantSignedAt = ? WHERE id = ?")
+    .run(String(req.body.signature).trim(), now, contract.id);
+  db.prepare("UPDATE applications SET status = 'Approved', updatedAt = ? WHERE id = ?").run(now, app.id);
+
+  // Move-in payments, due on move-in day, at the price in the contract
+  const t = contract.terms;
+  const insert = db.prepare('INSERT INTO payments (id, tenantId, landlordId, propertyId, amount, month, dueDate, status, createdAt) VALUES (?,?,?,?,?,?,?,?,?)');
+  insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, t.advance, '1st Month Advance', t.startDate, 'Pending', now);
+  insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, t.deposit / 2, 'Security Deposit (Pt 1)', t.startDate, 'Pending', now);
+  insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, t.deposit / 2, 'Security Deposit (Pt 2)', t.startDate, 'Pending', now);
+
+  createNotification({ userId: property.landlordId, type: 'application', icon: '✅', iconBg: 'rgba(31,92,75,0.1)',
+    title: 'Contract signed', message: `${req.user.fullName} signed the contract for "${property.title}". Move-in is set.`, link: '/contract/' + app.id });
+  res.json({ success: true });
+});
+
+// POST /api/applications/:id/contract/decline — the student says no to the contract
+router.post('/:id/contract/decline', requireAuth, (req, res) => {
+  const ctx = loadForActor(req, res); if (!ctx) return;
+  const { app, property, isTenant } = ctx;
+  if (!isTenant) return res.status(403).json({ error: 'Only the student can decline' });
+  if (app.status !== 'Accepted') return res.status(409).json({ error: 'This contract is not waiting for your answer' });
+  const now = new Date().toISOString();
+  db.prepare("UPDATE contracts SET status = 'void' WHERE applicationId = ?").run(app.id);
+  db.prepare("UPDATE applications SET status = 'Withdrawn', updatedAt = ? WHERE id = ?").run(now, app.id);
+  T.freeSlot(app.propertyId);
+  createNotification({ userId: property.landlordId, type: 'application', icon: '↩️', iconBg: 'rgba(200,67,58,0.1)',
+    title: 'Contract declined', message: `${req.user.fullName} decided not to take "${property.title}". The slot is open again.`, link: '/applications' });
+  res.json({ success: true });
+});
+
+// POST /api/applications/:id/withdraw-offer — the landlord takes back an unsigned contract
+router.post('/:id/withdraw-offer', requireAuth, (req, res) => {
+  const ctx = loadForActor(req, res); if (!ctx) return;
+  const { app, property, isLandlord, isAdmin } = ctx;
+  if (!isLandlord && !isAdmin) return res.status(403).json({ error: 'Only the landlord can take back an offer' });
+  if (app.status !== 'Accepted') return res.status(409).json({ error: 'Only an unsigned contract can be taken back' });
+  const now = new Date().toISOString();
+  db.prepare("UPDATE contracts SET status = 'void' WHERE applicationId = ?").run(app.id);
+  db.prepare("UPDATE applications SET status = 'Rejected', updatedAt = ? WHERE id = ?").run(now, app.id);
+  T.freeSlot(app.propertyId);
+  createNotification({ userId: app.tenantId, type: 'application', icon: '❌', iconBg: 'rgba(200,67,58,0.1)',
+    title: 'Offer withdrawn', message: `The landlord withdrew the contract for "${property.title}" before you signed it.`, link: '/applications' });
   res.json({ success: true });
 });
 
@@ -168,8 +259,7 @@ router.post('/:id/end', requireAuth, (req, res) => {
   const lastDay = app.moveOutDate || T.today();
   const now = new Date().toISOString();
   db.prepare("UPDATE applications SET status = 'Ended', moveOutDate = ?, endedAt = ?, updatedAt = ? WHERE id = ?").run(lastDay, now, now, app.id);
-  // Free the slot again (never above capacity)
-  db.prepare('UPDATE properties SET availableSlots = MIN(capacity, availableSlots + 1), available = 1 WHERE id = ?').run(app.propertyId);
+  T.freeSlot(app.propertyId);
   T.cancelRentAfter(app, lastDay);
 
   createNotification({

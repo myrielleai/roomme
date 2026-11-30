@@ -110,6 +110,11 @@ const LandlordDashboard = {
           </div>
         </div>
         <div class="form-group">
+          <label class="form-label">Lease terms you offer</label>
+          ${Lease.checkboxes('new-prop-lease')}
+          <small style="color:var(--muted)">Students pick one when they apply. It goes into their contract.</small>
+        </div>
+        <div class="form-group">
           <label class="form-label">Description</label>
           <textarea class="form-textarea" id="new-prop-desc" placeholder="Describe your property..." required></textarea>
         </div>
@@ -227,6 +232,13 @@ const LandlordDashboard = {
     fd.append('type', document.getElementById('new-prop-type').value);
     fd.append('description', document.getElementById('new-prop-desc').value);
     fd.append('amenities', 'WiFi'); // default
+    const leaseTerms = Lease.readCheckboxes('new-prop-lease');
+    if (!leaseTerms.length) {
+      Toast.error('Pick a lease term', 'Offer 6 months, 1 year, or both.');
+      if (btn) { btn.disabled = false; btn.textContent = 'Submit Listing'; }
+      return;
+    }
+    fd.append('leaseTerms', leaseTerms.join(','));
 
     const photoInput = document.getElementById('prop-photos');
     if (photoInput && photoInput.files) {
