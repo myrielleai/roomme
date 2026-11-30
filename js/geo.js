@@ -43,6 +43,7 @@ const Geo = {
 
   setSchoolId(id) {
     try { id ? localStorage.setItem('roomme_school', id) : localStorage.removeItem('roomme_school'); } catch (e) {}
+    if (typeof SchoolTheme !== 'undefined') SchoolTheme.apply(this.getSchoolId());
   },
 
   getSchool() {

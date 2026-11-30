@@ -3,5 +3,6 @@ document.addEventListener('DOMContentLoaded', () => {
   Auth.init();   // Load cached user from localStorage
   Router.init(); // Start routing
   if (Auth.isAuthenticated()) Realtime.connect(); // live chat + notifications
-  Geo.load();      // campus list for maps & distances
+  // campus list for maps & distances, then the school's colors (also covers a logged-in student's own school)
+  Geo.load().then(() => SchoolTheme.apply(Geo.getSchoolId()));
 });

@@ -125,6 +125,7 @@ const LandingPage = {
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l7.5 3v6c0 4.6-3.2 8.4-7.5 10-4.3-1.6-7.5-5.4-7.5-10v-6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>',
     wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16 15h2"/></svg>',
     receipt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>',
+    caret: '<svg class="school-dd-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
     chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
   },
 
@@ -200,7 +201,10 @@ const LandingPage = {
   paintLoading() {
     const el = document.getElementById('lp-school');
     if (el) el.innerHTML = `<div class="rm-wrap"><h1 class="lp-q">Where do you study?</h1>
-      <div class="campus-grid" aria-busy="true">${'<span class="campus is-loading"></span>'.repeat(8)}</div></div>`;
+      <p class="lp-school-note">Pick your school and we'll show rooms you can walk to.</p>
+      <div class="school-dd"><button class="school-dd-btn" type="button" disabled aria-busy="true">
+        <span class="school-dd-value is-placeholder">Loading schools…</span>${this.icons.caret}
+      </button></div></div>`;
   },
 
   paintError(msg) {
@@ -210,29 +214,149 @@ const LandingPage = {
       <button class="btn btn-secondary" onclick="LandingPage.afterRender()">Try again</button></div>`;
   },
 
-  // State A: no campus yet, so ask
-  paintPicker() {
+  // State A: no campus yet, so ask with a dropdown
+  paintPicker({ open = false } = {}) {
     const el = document.getElementById('lp-school');
     const rooms = document.getElementById('lp-rooms');
     if (rooms) rooms.innerHTML = '';
     if (!el) return;
-    const list = Geo.universities
+    this._schools = Geo.universities
       .map(u => ({ u, n: this.near(u, 0).length }))
-      .sort((a, b) => b.n - a.n || a.u.short.localeCompare(b.u.short));
+      .sort((a, b) => a.u.short.localeCompare(b.u.short));
     el.innerHTML = `<div class="rm-wrap">
-      <h1 class="lp-q">Where do you study?</h1>
-      <p class="lp-school-note">Pick your campus and we'll show rooms you can walk to.</p>
-      <div class="campus-grid">
-        ${list.map(({ u, n }) => `<button class="campus" onclick="LandingPage.pick('${u.id}')">
-          <span class="campus-name">${escapeHtml(u.short)}</span>
-          <span class="campus-count">${n ? `${n} room${n > 1 ? 's' : ''} nearby` : 'No rooms yet'}</span>
-        </button>`).join('')}
+      <h1 class="lp-q" id="lp-q">Where do you study?</h1>
+      <p class="lp-school-note">Pick your school and we'll show rooms you can walk to. RoomMe switches to your school's colors.</p>
+      <div class="school-dd" id="school-dd">
+        <button class="school-dd-btn" id="school-dd-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="school-dd-panel" aria-labelledby="lp-q school-dd-btn">
+          <span class="school-dd-value is-placeholder">Choose your school</span>${this.icons.caret}
+        </button>
+        <div class="school-dd-panel" id="school-dd-panel" hidden>
+          <input class="school-dd-search" id="school-dd-search" type="text" autocomplete="off" spellcheck="false"
+            placeholder="Type to search" role="combobox" aria-expanded="true" aria-autocomplete="list"
+            aria-controls="school-dd-list" aria-label="Search schools" />
+          <ul class="school-dd-list" id="school-dd-list" role="listbox" aria-label="Schools"></ul>
+          <p class="school-dd-empty" hidden>No school by that name yet. <a href="#/properties">Browse every room</a> instead.</p>
+        </div>
       </div>
       <div class="lp-school-links">
         <a href="#/properties">Browse every room</a>
         <a href="#/register">I'm a landlord</a>
       </div>
     </div>`;
+    this.ddBind();
+    if (open) this.ddOpen();
+  },
+
+  // ─── School dropdown ───────────────────────────────────────────────────
+  _schools: [],
+  _ddMatches: [],
+  _ddActive: 0,
+
+  ddBind() {
+    const btn = document.getElementById('school-dd-btn');
+    const search = document.getElementById('school-dd-search');
+    const list = document.getElementById('school-dd-list');
+    if (!btn) return;
+    btn.addEventListener('click', () => (btn.getAttribute('aria-expanded') === 'true' ? this.ddClose() : this.ddOpen()));
+    btn.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); this.ddOpen(); }
+    });
+    search.addEventListener('input', () => { this._ddActive = 0; this.ddRenderList(); });
+    search.addEventListener('keydown', e => {
+      const n = this._ddMatches.length;
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (n) this.ddSetActive((this._ddActive + 1) % n); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); if (n) this.ddSetActive((this._ddActive - 1 + n) % n); }
+      else if (e.key === 'Home') { e.preventDefault(); if (n) this.ddSetActive(0); }
+      else if (e.key === 'End') { e.preventDefault(); if (n) this.ddSetActive(n - 1); }
+      else if (e.key === 'Enter') { e.preventDefault(); const m = this._ddMatches[this._ddActive]; if (m) this.pick(m.u.id); }
+      else if (e.key === 'Escape') { e.preventDefault(); this.ddClose(true); }
+      else if (e.key === 'Tab') { this.ddClose(); }
+    });
+    // mousedown so the search box doesn't lose focus before the pick lands
+    list.addEventListener('mousedown', e => {
+      const li = e.target.closest('[role="option"]');
+      if (!li) return;
+      e.preventDefault();
+      this.pick(li.dataset.id);
+    });
+    list.addEventListener('mousemove', e => {
+      const li = e.target.closest('[role="option"]');
+      if (li && +li.dataset.i !== this._ddActive) this.ddSetActive(+li.dataset.i, false);
+    });
+    if (!this._ddOutside) {
+      this._ddOutside = e => {
+        const dd = document.getElementById('school-dd');
+        if (dd && !dd.contains(e.target)) this.ddClose();
+      };
+      document.addEventListener('mousedown', this._ddOutside);
+    }
+  },
+
+  ddOpen() {
+    const btn = document.getElementById('school-dd-btn');
+    const panel = document.getElementById('school-dd-panel');
+    const search = document.getElementById('school-dd-search');
+    if (!btn || !panel) return;
+    btn.setAttribute('aria-expanded', 'true');
+    panel.hidden = false;
+    search.value = '';
+    this._ddActive = 0;
+    this.ddRenderList();
+    search.focus({ preventScroll: true });
+    // Fit the list in the space below; only scroll the page if even a short list won't fit
+    const list = document.getElementById('school-dd-list');
+    list.style.maxHeight = '';
+    const room = innerHeight - list.getBoundingClientRect().top - 24;
+    list.style.maxHeight = Math.max(220, Math.min(360, room)) + 'px';
+    const r = panel.getBoundingClientRect();
+    if (r.bottom > innerHeight) window.scrollBy({ top: r.bottom - innerHeight + 16, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  },
+
+  ddClose(refocus = false) {
+    const btn = document.getElementById('school-dd-btn');
+    const panel = document.getElementById('school-dd-panel');
+    if (!btn || !panel || panel.hidden) return;
+    btn.setAttribute('aria-expanded', 'false');
+    panel.hidden = true;
+    if (refocus) btn.focus();
+  },
+
+  ddRenderList() {
+    const list = document.getElementById('school-dd-list');
+    const search = document.getElementById('school-dd-search');
+    const empty = document.querySelector('.school-dd-empty');
+    if (!list) return;
+    // Accent-free, so "mapua" finds Mapúa
+    const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const q = plain(search.value.trim());
+    this._ddMatches = this._schools.filter(({ u }) => !q || plain(u.short).includes(q) || plain(u.name).includes(q));
+    list.innerHTML = this._ddMatches.map(({ u, n }, i) => `
+      <li role="option" id="sdo-${u.id}" data-id="${u.id}" data-i="${i}" aria-selected="${i === this._ddActive}">
+        ${SchoolTheme.swatch(u.id)}
+        <span class="sdo-text">
+          <span class="sdo-short">${escapeHtml(u.short)}</span>
+          <span class="sdo-name">${escapeHtml(u.name)}</span>
+        </span>
+        <span class="sdo-count${n ? '' : ' is-zero'}">${n ? `${n} room${n > 1 ? 's' : ''}` : 'No rooms yet'}</span>
+      </li>`).join('');
+    list.hidden = !this._ddMatches.length;
+    if (empty) empty.hidden = !!this._ddMatches.length;
+    this.ddSetActive(Math.min(this._ddActive, Math.max(0, this._ddMatches.length - 1)));
+  },
+
+  ddSetActive(i, scroll = true) {
+    this._ddActive = i;
+    const list = document.getElementById('school-dd-list');
+    const search = document.getElementById('school-dd-search');
+    if (!list) return;
+    list.querySelectorAll('[role="option"]').forEach(li => li.setAttribute('aria-selected', String(+li.dataset.i === i)));
+    const m = this._ddMatches[i];
+    if (m) {
+      search.setAttribute('aria-activedescendant', 'sdo-' + m.u.id);
+      if (scroll) document.getElementById('sdo-' + m.u.id).scrollIntoView({ block: 'nearest' });
+    } else {
+      search.removeAttribute('aria-activedescendant');
+    }
   },
 
   // State B: show rooms near their campus
@@ -284,6 +408,7 @@ const LandingPage = {
   changeCampus() {
     Geo.setSchoolId('');
     this.paint();
+    this.paintPicker({ open: true }); // open the menu (also when a logged-in student's own school filled it in)
   },
 
   setBudget(b) {
