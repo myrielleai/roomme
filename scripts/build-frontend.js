@@ -28,7 +28,7 @@ async function main() {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out);
 
-  for (const item of ['index.html', 'css', 'js', 'favicon.svg', 'og.png', 'apple-touch-icon.png']) {
+  for (const item of ['index.html', 'css', 'js', 'img', 'favicon.svg', 'og.png', 'apple-touch-icon.png']) {
     const from = path.join(root, item);
     if (fs.existsSync(from)) fs.cpSync(from, path.join(out, item), { recursive: true });
   }

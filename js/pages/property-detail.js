@@ -136,6 +136,11 @@ const PropertyDetailPage = {
                   <div class="meta">Landlord with ${listings} listing${listings === 1 ? '' : 's'}</div>
                 </div>
               </div>` : ''}
+              ${user && user.role === 'admin' ? this.adminPanel(p, landlord) : ''}
+              ${!isOwnListing && (!user || user.role !== 'admin') ? `
+                <button class="report-link" onclick="Report.open('listing', '${p.id}')">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4h11l-1 4h6v8H9l1-4H4"/></svg>
+                  Report this listing</button>` : ''}
             </div>
           </aside>
         </div>
@@ -143,9 +148,30 @@ const PropertyDetailPage = {
     `;
   },
 
+  // Moderation tools for admins
+  adminPanel(p, landlord) {
+    return `
+      <div class="admin-tools">
+        <div class="admin-tools-label">Admin</div>
+        ${p.hiddenByAdmin
+          ? `<p class="admin-tools-note">Hidden by RoomMe: ${escapeHtml(p.hiddenReason || '')}</p>
+             <button class="btn btn-secondary btn-sm" onclick="AdminDashboard.restoreListing('${p.id}')">Put listing back</button>`
+          : `<button class="btn btn-secondary btn-sm" onclick="AdminDashboard.hideListing('${p.id}')">Hide listing</button>`}
+        ${landlord && landlord.role !== 'admin' ? (landlord.banned
+          ? `<button class="btn btn-secondary btn-sm" onclick="AdminDashboard.unbanUser('${landlord.id}')">Restore landlord's account</button>`
+          : `<button class="btn btn-ghost btn-sm" style="color:var(--rose)" onclick="AdminDashboard.banUser('${landlord.id}')">Suspend landlord</button>`) : ''}
+      </div>`;
+  },
+
   // Controls a landlord sees on their own listing
   ownerPanel(p) {
     const tenants = APPLICATIONS_DATA.filter(a => a.propertyId === p.id && ['Approved', 'Moving Out'].includes(a.status)).length;
+    if (p.hiddenByAdmin) return `
+      <div class="applied-note" style="background:#FDEDEA;color:var(--ink)">
+        <strong>RoomMe hid this listing.</strong> ${escapeHtml(p.hiddenReason || '')}<br>
+        Students can't find or apply for it. Reply to our email or message support if you think this is a mistake.
+      </div>
+      <button class="btn btn-secondary" onclick="PropertyDetailPage.editListing('${p.id}')">Edit details</button>`;
     return `
       <div class="applied-note" style="background:var(--sand);color:var(--ink-2)">
         ${p.listed === false ? 'Hidden from search. Students can\'t find or apply for it.' : 'Listed. Students can find and apply.'}

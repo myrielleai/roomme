@@ -118,13 +118,13 @@ const Sidebar = {
             { icon: '🏠', label: 'Listings', route: '/properties' },
             { icon: '🛡️', label: 'Verification Queue', route: '/admin/verification', badge: pendingVerifications || null },
             { icon: '💳', label: 'Payment Monitor', route: '/payments', badge: pendingPayments || null },
+            { icon: '🚩', label: 'Reports', route: '/admin/reports', badge: (typeof AdminDashboard !== 'undefined' && AdminDashboard.openReports) || null },
           ]
         },
         {
           label: 'System',
           items: [
             { icon: '💬', label: 'Messages', route: '/messages' },
-            { icon: '📈', label: 'Reports', route: '/admin/reports' },
           ]
         }
       ];

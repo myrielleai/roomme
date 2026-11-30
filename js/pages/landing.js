@@ -223,9 +223,11 @@ const LandingPage = {
     this._schools = Geo.universities
       .map(u => ({ u, n: this.near(u, 0).length }))
       .sort((a, b) => a.u.short.localeCompare(b.u.short));
-    el.innerHTML = `<div class="rm-wrap">
+    const withLogos = this._schools.filter(({ u }) => SchoolTheme.logos[u.id]);
+    el.innerHTML = `<div class="rm-wrap lp-pick-grid">
+      <div class="lp-pick-main">
       <h1 class="lp-q" id="lp-q">Where do you study?</h1>
-      <p class="lp-school-note">Pick your school and we'll show rooms you can walk to. RoomMe switches to your school's colors.</p>
+      <p class="lp-school-note">Pick your school and we'll show rooms you can walk to.</p>
       <div class="school-dd" id="school-dd">
         <button class="school-dd-btn" id="school-dd-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="school-dd-panel" aria-labelledby="lp-q school-dd-btn">
           <span class="school-dd-value is-placeholder">Choose your school</span>${this.icons.caret}
@@ -242,9 +244,23 @@ const LandingPage = {
         <a href="#/properties">Browse every room</a>
         <a href="#/register">I'm a landlord</a>
       </div>
+      </div>
+      ${withLogos.length ? `<ul class="lp-logo-wall" aria-label="Or tap your school">
+        ${withLogos.map(({ u, n }) => `<li>
+          <button class="lp-logo" onclick="LandingPage.pick('${u.id}')" title="${escapeHtml(u.name)}"
+            aria-label="${escapeHtml(u.short)}${n ? `, ${n} room${n > 1 ? 's' : ''} nearby` : ''}">
+            <span class="lp-logo-img"><img src="${SchoolTheme.logos[u.id]}" alt="" loading="lazy" decoding="async" /></span>
+            <span class="lp-logo-name">${escapeHtml(this.logoLabel(u))}</span>
+          </button></li>`).join('')}
+      </ul>` : ''}
     </div>`;
     this.ddBind();
     if (open) this.ddOpen();
+  },
+
+  // Short label under a logo: "Mapúa Intramuros" → "Mapúa", but keep "UP Manila" vs "UP Diliman"
+  logoLabel(u) {
+    return u.id.startsWith('up-') ? u.short : u.short.replace(/ (Manila|Intramuros)$/, '');
   },
 
   // ─── School dropdown ───────────────────────────────────────────────────
@@ -332,7 +348,7 @@ const LandingPage = {
     this._ddMatches = this._schools.filter(({ u }) => !q || plain(u.short).includes(q) || plain(u.name).includes(q));
     list.innerHTML = this._ddMatches.map(({ u, n }, i) => `
       <li role="option" id="sdo-${u.id}" data-id="${u.id}" data-i="${i}" aria-selected="${i === this._ddActive}">
-        ${SchoolTheme.swatch(u.id)}
+        ${SchoolTheme.badge(u.id)}
         <span class="sdo-text">
           <span class="sdo-short">${escapeHtml(u.short)}</span>
           <span class="sdo-name">${escapeHtml(u.name)}</span>

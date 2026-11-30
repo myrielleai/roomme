@@ -41,8 +41,8 @@ function init(httpServer, corsOrigin) {
       const token = socket.handshake.auth && socket.handshake.auth.token;
       if (!token) return next(new Error('No token'));
       const payload = jwt.verify(token, process.env.JWT_SECRET);
-      const user = db.prepare('SELECT id, fullName, deactivated FROM users WHERE id = ?').get(payload.id);
-      if (!user || user.deactivated) return next(new Error('User not found'));
+      const user = db.prepare('SELECT id, fullName, deactivated, banned FROM users WHERE id = ?').get(payload.id);
+      if (!user || user.deactivated || user.banned) return next(new Error('User not found'));
       socket.user = user;
       next();
     } catch (e) {
@@ -84,4 +84,9 @@ function init(httpServer, corsOrigin) {
   return io;
 }
 
-module.exports = { init, emitToUser, isOnline };
+// Close a person's live connections (used when an admin suspends them)
+function disconnectUser(userId) {
+  if (io) io.in('user:' + userId).disconnectSockets(true);
+}
+
+module.exports = { init, emitToUser, isOnline, disconnectUser };

@@ -114,6 +114,17 @@ addColumnIfMissing('applications', 'noticeBy', 'TEXT');
 addColumnIfMissing('applications', 'endedAt', 'TEXT');
 addColumnIfMissing('properties', 'listed', 'INTEGER DEFAULT 1');
 addColumnIfMissing('properties', 'deleted', 'INTEGER DEFAULT 0');
+// Moderation: admins can suspend people and hide listings; anyone can report either
+addColumnIfMissing('users', 'banned', 'INTEGER DEFAULT 0');
+addColumnIfMissing('users', 'bannedReason', 'TEXT');
+addColumnIfMissing('properties', 'hiddenByAdmin', 'INTEGER DEFAULT 0');
+addColumnIfMissing('properties', 'hiddenReason', 'TEXT');
+db.exec(`CREATE TABLE IF NOT EXISTS reports (
+  id TEXT PRIMARY KEY, reporterId TEXT NOT NULL, targetType TEXT NOT NULL, targetId TEXT NOT NULL,
+  reason TEXT NOT NULL, details TEXT, status TEXT NOT NULL DEFAULT 'open', action TEXT,
+  createdAt TEXT NOT NULL, resolvedAt TEXT, resolvedBy TEXT
+);`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, createdAt);');
 db.exec('CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversationId, sentAt);');
 db.exec('CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(userId, timestamp);');
 

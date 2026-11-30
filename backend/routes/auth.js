@@ -106,6 +106,7 @@ router.post('/login', (req, res) => {
   if (!bcrypt.compareSync(password, user.passwordHash)) {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
+  if (user.banned) return res.status(403).json({ error: require('../middleware/auth').SUSPENDED, banned: true });
   if (!user.emailVerified) {
     return res.status(403).json({ error: 'Please verify your email first', requiresVerification: true, email });
   }

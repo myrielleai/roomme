@@ -61,6 +61,7 @@ app.use('/api/messages',      require('./routes/messages'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/favorites',     require('./routes/favorites'));
 app.use('/api/geo',           require('./routes/geo'));
+app.use('/api/reports',       require('./routes/reports'));
 
 // ─── Catch-all: serve index.html for SPA routing ───────────────────────────
 app.get('*', (req, res) => {

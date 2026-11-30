@@ -220,7 +220,7 @@ const Home = {
             return `<li><a href="#/property/${r.id}">
               <span class="rr-title">${escapeHtml(r.title)}</span>
               <span class="rr-occ">${taken} of ${r.capacity} taken</span>
-              <span class="rr-state ${r.listed === false ? 'is-hidden' : r.availableSlots === 0 ? 'is-full' : ''}">${r.listed === false ? 'Hidden' : r.availableSlots === 0 ? 'Full' : `${r.availableSlots} open`}</span>
+              <span class="rr-state ${r.hiddenByAdmin || r.listed === false ? 'is-hidden' : r.availableSlots === 0 ? 'is-full' : ''}">${r.hiddenByAdmin ? 'Hidden by RoomMe' : r.listed === false ? 'Hidden' : r.availableSlots === 0 ? 'Full' : `${r.availableSlots} open`}</span>
               <span class="rr-price">${this.peso(r.price)}<small>/mo</small></span>
             </a></li>`;
           }).join('')}</ul>` : `<div class="home-empty"><h2>List your first room.</h2><p>Add photos, a price and a pin on the map. Students near your campus will see how far you are.</p></div>`}

@@ -1,8 +1,13 @@
 // Admin Dashboard
 const AdminDashboard = {
+  openReports: 0,
+  reportsView: 'open',
+
   async render() {
     const user = Auth.getCurrentUser();
     if (!user) return '';
+    try { this.openReports = (await API.get('/reports/count')).open; } catch (e) {}
+    if (location.hash.replace(/^#/, '') === '/admin/reports') return this.renderReports();
 
 
     const totalUsers = USERS_DATA.length;
@@ -61,6 +66,12 @@ const AdminDashboard = {
               <div class="stat-card-label">Pending Verifications</div>
             </div>
           </div>
+
+          ${this.openReports ? `
+            <button class="reports-callout" onclick="Router.navigate('/admin/reports')">
+              <span>🚩 ${this.openReports} open report${this.openReports > 1 ? 's' : ''} to review</span>
+              <span>Review →</span>
+            </button>` : ''}
 
           <!-- Payment Verification Queue -->
           ${pendingPayments.length > 0 ? `
@@ -239,11 +250,14 @@ const AdminDashboard = {
                 </div>
               </td>
               <td><span class="badge ${u.role === 'tenant' ? 'badge-primary' : 'badge-secondary'}">${u.role}</span></td>
-              <td>${u.verified ? '<span class="badge badge-verified">Verified</span>' : '<span class="badge badge-amber">Unverified</span>'}</td>
+              <td>${u.deactivated ? '<span class="badge badge-secondary">Deleted</span>' : u.banned ? '<span class="badge badge-suspended" title="' + escapeHtml(u.bannedReason || '') + '">Suspended</span>' : u.verified ? '<span class="badge badge-verified">Verified</span>' : '<span class="badge badge-amber">Unverified</span>'}</td>
               <td>${u.createdAt ? new Date(u.createdAt).toLocaleDateString() : 'N/A'}</td>
               <td>
                 <div class="user-table-actions">
-                  ${!u.verified ? `<button class="btn btn-primary btn-sm" onclick="AdminDashboard.verifyUser('${u.id}')">Verify</button>` : ''}
+                  ${u.deactivated ? '' : u.banned
+                    ? `<button class="btn btn-secondary btn-sm" onclick="AdminDashboard.unbanUser('${u.id}')">Restore</button>`
+                    : `<button class="btn btn-ghost btn-sm" style="color:var(--rose)" onclick="AdminDashboard.banUser('${u.id}')">Suspend</button>`}
+                  ${!u.verified && !u.deactivated ? `<button class="btn btn-primary btn-sm" onclick="AdminDashboard.verifyUser('${u.id}')">Verify</button>` : ''}
                   <button class="btn btn-ghost btn-sm" onclick="AdminDashboard.viewDocs('${u.id}', '${u.fullName}')">📄 View Docs</button>
                   <button class="btn btn-ghost btn-sm" style="color:var(--accent-coral)" onclick="AdminDashboard.removeUser('${u.id}')">Remove</button>
                 </div>
@@ -373,6 +387,146 @@ const AdminDashboard = {
         Toast.error('Removal Failed', e.message);
       }
     });
+  },
+
+  // ─── Reports ────────────────────────────────────────────────────────────
+  async renderReports() {
+    let reports = [];
+    let failed = '';
+    try { reports = await API.get('/reports' + (this.reportsView === 'closed' ? '?status=closed' : '')); }
+    catch (e) { failed = e.message; }
+    const when = d => new Date(d).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return `
+      <div class="dashboard-layout">
+        ${Sidebar.render('sidebar', 'admin')}
+        <div class="dashboard-main">
+          <div class="dashboard-page-header">
+            <div>
+              <h1 class="dashboard-page-title">Reports</h1>
+              <p class="dashboard-page-subtitle">Listings and people that users flagged. Hiding or suspending closes every open report about them.</p>
+            </div>
+          </div>
+          <div class="chips" role="group" aria-label="Show" style="margin-bottom:18px">
+            <button class="chip" aria-pressed="${this.reportsView === 'open'}" onclick="AdminDashboard.showReports('open')">Open${this.openReports ? ` (${this.openReports})` : ''}</button>
+            <button class="chip" aria-pressed="${this.reportsView === 'closed'}" onclick="AdminDashboard.showReports('closed')">Closed</button>
+          </div>
+          ${failed ? `<div class="home-empty"><p>${escapeHtml(failed)}</p></div>` : ''}
+          ${!failed && !reports.length ? `<div class="home-empty"><h2>${this.reportsView === 'open' ? 'Nothing to review' : 'No closed reports yet'}</h2>
+            <p>${this.reportsView === 'open' ? 'New reports show up here, and you get a notification for each one.' : ''}</p></div>` : ''}
+          <ul class="report-list">${reports.map(r => this.reportItem(r, when)).join('')}</ul>
+        </div>
+      </div>`;
+  },
+
+  reportItem(r, when) {
+    const t = r.target;
+    const isListing = r.targetType === 'listing';
+    const gone = !t || t.deleted || t.deactivated;
+    const title = !t ? '(removed)' : isListing ? t.title : t.fullName;
+    const state = gone ? 'Removed' : isListing ? (t.hiddenByAdmin ? 'Hidden' : 'Live') : (t.banned ? 'Suspended' : 'Active');
+    let actions = '';
+    if (r.status === 'open' && !gone) {
+      if (isListing) {
+        actions += t.hiddenByAdmin ? '' : `<button class="btn btn-primary btn-sm" onclick="AdminDashboard.hideListing('${t.id}')">Hide listing</button>`;
+        if (r.owner && !r.owner.banned) actions += `<button class="btn btn-ghost btn-sm" style="color:var(--rose)" onclick="AdminDashboard.banUser('${r.owner.id}')">Suspend landlord</button>`;
+      } else if (!t.banned && t.role !== 'admin') {
+        actions += `<button class="btn btn-primary btn-sm" onclick="AdminDashboard.banUser('${t.id}')">Suspend account</button>`;
+      }
+      actions += `<button class="btn btn-ghost btn-sm" onclick="AdminDashboard.closeReport('${r.id}', 'dismissed')">Dismiss</button>`;
+      actions += `<button class="btn btn-ghost btn-sm" onclick="AdminDashboard.closeReport('${r.id}', 'resolved')">Mark handled</button>`;
+    } else if (r.status !== 'open') {
+      actions = `<button class="btn btn-ghost btn-sm" onclick="AdminDashboard.closeReport('${r.id}', 'open')">Reopen</button>`;
+    }
+    return `
+      <li class="report-item">
+        <div class="report-item-head">
+          <span class="report-kind">${isListing ? 'Listing' : 'Person'}</span>
+          ${t && !gone && isListing ? `<a href="#/property/${t.id}" class="report-target">${escapeHtml(title)}</a>` : `<span class="report-target">${escapeHtml(title)}</span>`}
+          <span class="report-state is-${state.toLowerCase()}">${state}</span>
+          ${r.openCount > 1 ? `<span class="report-count">${r.openCount} open reports</span>` : ''}
+        </div>
+        ${isListing && r.owner ? `<div class="report-meta">Landlord: ${escapeHtml(r.owner.fullName)} · ${escapeHtml(r.owner.email)}</div>` : ''}
+        ${!isListing && t ? `<div class="report-meta">${t.role === 'tenant' ? 'Student' : 'Landlord'} · ${escapeHtml(t.email || '')}</div>` : ''}
+        <div class="report-reason-line"><strong>${escapeHtml(r.reason)}</strong>${r.details ? ` — ${escapeHtml(r.details)}` : ''}</div>
+        <div class="report-meta">Reported by ${r.reporter ? escapeHtml(r.reporter.fullName) + ' (' + escapeHtml(r.reporter.email) + ')' : 'a deleted user'} · ${when(r.createdAt)}</div>
+        ${r.status !== 'open' ? `<div class="report-meta">${r.status === 'dismissed' ? 'Dismissed' : 'Closed'}: ${escapeHtml(r.action || '')} · ${when(r.resolvedAt)}</div>` : ''}
+        ${actions ? `<div class="report-actions">${actions}</div>` : ''}
+      </li>`;
+  },
+
+  showReports(view) {
+    this.reportsView = view;
+    Router.refresh();
+  },
+
+  async closeReport(id, status) {
+    try {
+      await API.put(`/reports/${id}`, { status });
+      Toast.success(status === 'open' ? 'Report reopened' : status === 'dismissed' ? 'Report dismissed' : 'Report closed', '');
+      Router.refresh();
+    } catch (e) {
+      Toast.error("Couldn't update the report", e.message);
+    }
+  },
+
+  // ─── Hide / suspend ──────────────────────────────────────────────────────
+  _reasonModal(title, intro, label, onSubmit, btnLabel) {
+    this._onReason = onSubmit;
+    Modal.show(title, `
+      <form onsubmit="event.preventDefault(); AdminDashboard._submitReason()" style="display:flex;flex-direction:column;gap:14px">
+        <p style="color:var(--ink-2)">${intro}</p>
+        <div class="form-group"><label class="form-label" for="mod-reason">${label}</label>
+          <textarea class="form-textarea" id="mod-reason" rows="3" maxlength="500" required></textarea></div>
+        <button class="btn btn-danger" type="submit" id="mod-go">${btnLabel}</button>
+      </form>`);
+    setTimeout(() => { const el = document.getElementById('mod-reason'); if (el) el.focus(); }, 30);
+  },
+
+  async _submitReason() {
+    const reason = document.getElementById('mod-reason').value.trim();
+    if (!reason) return;
+    const btn = document.getElementById('mod-go');
+    btn.disabled = true;
+    try { await this._onReason(reason); Modal.close(); Router.refresh(); }
+    catch (e) { Toast.error("Couldn't do that", e.message); btn.disabled = false; }
+  },
+
+  hideListing(id) {
+    const p = PROPERTIES_DATA.find(x => x.id === id);
+    const title = escapeHtml(p ? p.title : 'This listing');
+    this._reasonModal('Hide listing', `"${title}" disappears from search and its page. Pending applications are closed, and the landlord is told why. You can put it back later.`,
+      'Reason (the landlord sees this)', async reason => {
+        await API.put(`/properties/${id}/moderation`, { hidden: true, reason });
+        Toast.success('Listing hidden', 'Open reports about it were closed.');
+      }, 'Hide listing');
+  },
+
+  async restoreListing(id) {
+    try {
+      await API.put(`/properties/${id}/moderation`, { hidden: false });
+      Toast.success('Listing is back', 'Students can find it again.');
+      Router.refresh();
+    } catch (e) { Toast.error("Couldn't restore", e.message); }
+  },
+
+  banUser(id) {
+    const u = USERS_DATA.find(x => x.id === id);
+    const name = escapeHtml(u ? u.fullName : 'This person');
+    this._reasonModal(`Suspend ${name}`, `${name} is signed out and can't sign in, message anyone or apply. Their listings are hidden. Nothing is deleted, so you can restore the account later. They get an email with your reason.`,
+      'Reason (sent to them by email)', async reason => {
+        await API.put(`/users/${id}/ban`, { banned: true, reason });
+        Toast.success('Account suspended', 'Open reports about them were closed.');
+      }, 'Suspend account');
+  },
+
+  unbanUser(id) {
+    Modal.confirm('Restore this account?', 'They can sign in again and their listings come back.', async () => {
+      try {
+        await API.put(`/users/${id}/ban`, { banned: false });
+        Toast.success('Account restored', '');
+        Router.refresh();
+      } catch (e) { Toast.error("Couldn't restore", e.message); }
+    }, 'Restore account');
   },
 
   generateReport() {

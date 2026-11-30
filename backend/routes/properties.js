@@ -28,6 +28,7 @@ function parseProperty(p) {
     photos: JSON.parse(p.photos || '[]'),
     verified: !!p.verified,
     available: !!p.available,
+    hiddenByAdmin: !!p.hiddenByAdmin,
     listed: p.listed !== 0,
     deleted: !!p.deleted,
     nearestUniversity: (() => {
@@ -44,7 +45,7 @@ function forViewer(p, user) {
   if (!p) return p;
   const isOwner = user && (user.role === 'admin' || user.id === p.landlordId);
   const out = { ...p, hasCertificate: !!p.certificate };
-  if (!isOwner) delete out.certificate;
+  if (!isOwner) { delete out.certificate; delete out.hiddenReason; }
   if (!user) {
     out.address = p.location;
     if (out.lat != null) { out.lat = Math.round(out.lat * 200) / 200; out.lng = Math.round(out.lng * 200) / 200; }
@@ -52,8 +53,21 @@ function forViewer(p, user) {
   return out;
 }
 
+// Listings RoomMe took down (hidden by an admin, or the landlord is suspended)
+// are only visible to admins and the landlord themselves
+function bannedUserIds() {
+  return new Set(db.prepare('SELECT id FROM users WHERE banned = 1').all().map(r => r.id));
+}
+function takenDown(p, banned) {
+  return !!p.hiddenByAdmin || banned.has(p.landlordId);
+}
+function canSeeTakenDown(user, p) {
+  return !!user && (user.role === 'admin' || user.id === p.landlordId);
+}
+
 // GET /api/properties
 router.get('/', optionalAuth, (req, res) => {
+  const banned = bannedUserIds();
   const { location, type, minPrice, maxPrice, gender, search } = req.query;
   let query = 'SELECT * FROM properties WHERE 1=1';
   const params = [];
@@ -68,6 +82,7 @@ router.get('/', optionalAuth, (req, res) => {
     .filter(p => !p.deleted || (req.user && req.user.role === 'admin'))
     // Hidden listings are only visible to their owner and admins
     .filter(p => p.listed !== 0 || (req.user && (req.user.role === 'admin' || req.user.id === p.landlordId)))
+    .filter(p => !takenDown(p, banned) || canSeeTakenDown(req.user, p))
     .map(parseProperty).map(p => forViewer(p, req.user));
   res.json(rows);
 });
@@ -76,6 +91,7 @@ router.get('/', optionalAuth, (req, res) => {
 router.get('/:id', optionalAuth, (req, res) => {
   const p = db.prepare('SELECT * FROM properties WHERE id = ?').get(req.params.id);
   if (!p) return res.status(404).json({ error: 'Property not found' });
+  if (takenDown(p, bannedUserIds()) && !canSeeTakenDown(req.user, p)) return res.status(404).json({ error: 'Property not found' });
   const landlord = db.prepare('SELECT id, fullName, avatar, photo, verificationBadge, role FROM users WHERE id = ?').get(p.landlordId);
   res.json({ ...forViewer(parseProperty(p), req.user), landlord });
 });
@@ -154,6 +170,31 @@ router.delete('/:id', requireAuth, (req, res) => {
     title: 'Listing removed', message: `"${p.title}" was taken down by the landlord, so your application was closed.`, link: '/applications' }));
   db.prepare('DELETE FROM favorites WHERE propertyId = ?').run(p.id);
   res.json({ success: true });
+});
+
+// PUT /api/properties/:id/moderation { hidden, reason } — Admin hides or restores a listing.
+// Separate from the landlord's own "Hide from search", so a landlord can't undo it.
+router.put('/:id/moderation', requireAuth, (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Forbidden' });
+  const p = db.prepare('SELECT * FROM properties WHERE id = ?').get(req.params.id);
+  if (!p || p.deleted) return res.status(404).json({ error: 'Not found' });
+  const hidden = !!req.body.hidden;
+  const reason = String(req.body.reason || '').trim().slice(0, 500);
+  if (hidden && !reason) return res.status(400).json({ error: 'Write a short reason. The landlord will see it.' });
+  db.prepare('UPDATE properties SET hiddenByAdmin = ?, hiddenReason = ? WHERE id = ?').run(hidden ? 1 : 0, hidden ? reason : null, p.id);
+  if (hidden) {
+    // Close pending applications so students aren't left waiting on a room that's gone
+    const now = new Date().toISOString();
+    const pending = db.prepare("SELECT * FROM applications WHERE propertyId = ? AND status = 'Pending'").all(p.id);
+    db.prepare("UPDATE applications SET status = 'Rejected', updatedAt = ? WHERE propertyId = ? AND status = 'Pending'").run(now, p.id);
+    pending.forEach(a => createNotification({ userId: a.tenantId, type: 'application', icon: '❌', iconBg: 'rgba(200,67,58,0.1)',
+      title: 'Listing removed', message: `"${p.title}" was taken down, so your application was closed.`, link: '/applications' }));
+    require('./reports').resolveFor('listing', p.id, req.user.id, 'Listing hidden');
+  }
+  createNotification({ userId: p.landlordId, type: 'system', icon: hidden ? '🚫' : '✅', iconBg: 'rgba(200,67,58,0.1)',
+    title: hidden ? 'RoomMe hid one of your listings' : 'Your listing is back on RoomMe',
+    message: hidden ? `"${p.title}" was hidden: ${reason}` : `"${p.title}" can be found by students again.`, link: '/property/' + p.id });
+  res.json(parseProperty(db.prepare('SELECT * FROM properties WHERE id = ?').get(p.id)));
 });
 
 // POST /api/properties/:id/photos — Upload additional photos

@@ -33,6 +33,8 @@ router.post('/', requireAuth, (req, res) => {
   const { propertyId, message } = req.body;
   const property = db.prepare('SELECT * FROM properties WHERE id = ?').get(propertyId);
   if (!property || property.deleted) return res.status(404).json({ error: 'This room is no longer listed' });
+  const owner = db.prepare('SELECT banned FROM users WHERE id = ?').get(property.landlordId);
+  if (property.hiddenByAdmin || (owner && owner.banned)) return res.status(404).json({ error: 'This room is no longer listed' });
   if (property.listed === 0) return res.status(409).json({ error: "The landlord isn't taking applications for this room right now" });
   if (property.availableSlots <= 0) return res.status(409).json({ error: 'This room is full right now' });
 

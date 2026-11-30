@@ -85,7 +85,8 @@ router.get('/:conversationId', requireAuth, (req, res) => {
 router.post('/conversations', requireAuth, (req, res) => {
   const { otherUserId } = req.body;
   if (!otherUserId || otherUserId === req.user.id) return res.status(400).json({ error: 'Invalid recipient' });
-  if (!db.prepare('SELECT id FROM users WHERE id = ?').get(otherUserId)) return res.status(404).json({ error: 'User not found' });
+  const other = db.prepare('SELECT id, deactivated, banned FROM users WHERE id = ?').get(otherUserId);
+  if (!other || other.deactivated || other.banned) return res.status(404).json({ error: 'User not found' });
   const existing = db.prepare(`
     SELECT * FROM conversations
     WHERE (user1Id = ? AND user2Id = ?) OR (user1Id = ? AND user2Id = ?)

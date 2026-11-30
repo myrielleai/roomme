@@ -99,7 +99,7 @@ const MessagesPage = {
     const online = Realtime.isOnline(otherId);
     const messages = conv.messages.filter(m => m.id !== 'mock');
     return `
-      <div class="messages-chat-header"><div class="messages-chat-header-user">${this.avatarHtml(other, 0, 36)}<div><div style="font-weight:600;font-size:var(--font-sm)">${other ? escapeHtml(other.fullName) : 'Unknown'}</div><div style="font-size:var(--font-xs);color:${online ? 'var(--accent-primary)' : 'var(--text-muted)'}" id="chat-status" data-user="${otherId}">${role} • ${online ? 'Online' : 'Offline'}</div></div></div></div>
+      <div class="messages-chat-header"><div class="messages-chat-header-user">${this.avatarHtml(other, 0, 36)}<div><div style="font-weight:600;font-size:var(--font-sm)">${other ? escapeHtml(other.fullName) : 'Unknown'}</div><div style="font-size:var(--font-xs);color:${online ? 'var(--accent-primary)' : 'var(--text-muted)'}" id="chat-status" data-user="${otherId}">${role} • ${online ? 'Online' : 'Offline'}</div></div></div>${other && other.role !== 'admin' && user.role !== 'admin' ? `<button class="report-link chat-report" onclick="Report.open('user', '${otherId}')" title="Report ${escapeHtml(other.fullName)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4h11l-1 4h6v8H9l1-4H4"/></svg>Report</button>` : ''}</div>
       <div class="messages-chat-body" id="chat-body">
         ${messages.length ? messages.map(m => this.renderBubble(m, user)).join('') : '<div id="chat-empty" style="margin:auto;color:var(--text-muted);font-size:var(--font-sm)">No messages yet. Say hello.</div>'}
       </div>

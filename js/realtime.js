@@ -14,6 +14,11 @@ const Realtime = {
     const s = this.socket;
 
     s.on('connect_error', (err) => console.warn('[realtime]', err.message));
+    // The server cut us off (e.g. the account was suspended): ask the API why.
+    // A suspended account gets signed out by API's error handling.
+    s.on('disconnect', (reason) => {
+      if (reason === 'io server disconnect' && API.getToken()) API.get('/users/me').catch(() => {});
+    });
 
     s.on('presence:list', (ids) => {
       this.online = new Set(ids);

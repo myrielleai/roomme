@@ -18,6 +18,7 @@ function sanitizeUser(u) {
   safe.verificationBadge = !!safe.verificationBadge;
   safe.idVerified = !!safe.idVerified;
   safe.emailNotifications = safe.emailNotifications !== 0;
+  safe.banned = !!safe.banned;
   return safe;
 }
 
@@ -93,7 +94,7 @@ function publicProfile(u) {
 
 // GET /api/users — admins get full records; everyone else gets public profiles only
 router.get('/', requireAuth, (req, res) => {
-  const rows = db.prepare('SELECT * FROM users').all().filter(u => !u.deactivated || req.user.role === 'admin');
+  const rows = db.prepare('SELECT * FROM users').all().filter(u => (!u.deactivated && !u.banned) || req.user.role === 'admin' || u.id === req.user.id);
   res.json(req.user.role === 'admin' ? rows.map(sanitizeUser) : rows.map(u => u.id === req.user.id ? sanitizeUser(u) : publicProfile(u)));
 });
 
@@ -150,6 +151,33 @@ router.delete('/:id', requireAuth, (req, res) => {
   if (hasActiveTenancy(u.id)) return res.status(409).json({ error: 'This person is in an active tenancy. End it first.' });
   deactivate(u.id);
   res.json({ success: true });
+});
+
+// PUT /api/users/:id/ban { banned, reason } — Admin suspends or restores an account.
+// Suspended people can't sign in, message anyone or apply, and their listings are hidden.
+// Nothing is deleted, so it can be undone.
+router.put('/:id/ban', requireAuth, (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Forbidden' });
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
+  if (!u || u.deactivated) return res.status(404).json({ error: 'Not found' });
+  if (u.role === 'admin') return res.status(400).json({ error: "Admins can't be suspended" });
+  const banned = !!req.body.banned;
+  const reason = String(req.body.reason || '').trim().slice(0, 500);
+  if (banned && !reason) return res.status(400).json({ error: 'Write a short reason for the record' });
+  db.prepare('UPDATE users SET banned = ?, bannedReason = ? WHERE id = ?').run(banned ? 1 : 0, banned ? reason : null, u.id);
+  if (banned) {
+    require('../realtime').disconnectUser(u.id);
+    require('./reports').resolveFor('user', u.id, req.user.id, 'Account suspended');
+    // Tell them by email (they can't sign in to read notifications)
+    require('../services/email').sendNotificationEmail(u.email, {
+      title: 'Your RoomMe account has been suspended',
+      message: `Reason: ${reason}. If you think this is a mistake, reply to this email.`, link: '/',
+    }).catch(err => console.error('Suspension email failed:', err.message));
+  } else {
+    createNotification({ userId: u.id, type: 'system', icon: '✅', title: 'Your account is active again',
+      message: 'You can use RoomMe as usual.', link: '/dashboard' });
+  }
+  res.json(sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(u.id)));
 });
 
 // PUT /api/users/:id/change-password

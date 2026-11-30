@@ -36,7 +36,14 @@ const API = {
         throw new Error("Can't reach the RoomMe server. If it's been idle it takes about a minute to wake up, so try again shortly.");
       }
       const data = await res.json().catch(() => ({ error: `The server sent an unexpected response (${res.status})` }));
-      if (!res.ok) throw new Error(data.error || 'Request failed');
+      if (!res.ok) {
+        // Suspended while signed in: sign out once and explain why
+        if (data.banned && API.getToken() && typeof Auth !== 'undefined') {
+          API.clearToken();
+          setTimeout(() => { Auth.logout(); Toast.error('Account suspended', data.error); }, 0);
+        }
+        throw new Error(data.error || 'Request failed');
+      }
       return data;
     } catch (e) {
       console.error(`[API] ${method} ${path} failed:`, e.message);

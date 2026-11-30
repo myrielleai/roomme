@@ -94,6 +94,33 @@ const SchoolTheme = {
     this.current = school ? id : '';
   },
 
+  // School logos for the "Where do you study?" menu.
+  // Put the logo files in img/schools/ and list them here, e.g.  'ust': 'img/schools/ust.png'
+  // Square PNG, SVG or WebP works best (shown at 40×40). Schools without a logo show a color dot.
+  logos: {
+    'up-diliman': 'img/schools/up-diliman.webp',
+    'up-manila': 'img/schools/up-manila.webp',
+    'ateneo': 'img/schools/ateneo.webp',
+    'dlsu': 'img/schools/dlsu.webp',
+    'ust': 'img/schools/ust.webp',
+    'feu': 'img/schools/feu.webp',
+    'pup': 'img/schools/pup.webp',
+    'mapua': 'img/schools/mapua.webp',
+    'adamson': 'img/schools/adamson.webp',
+    'ue': 'img/schools/ue.webp',
+    'sanbeda': 'img/schools/sanbeda.webp',
+    'plm': 'img/schools/plm.webp',
+    'lpu': 'img/schools/lpu.webp',
+  },
+
+  // Logo if there is one, otherwise the color dot
+  badge(id) {
+    const src = this.logos[id];
+    if (!src) return this.swatch(id);
+    return `<span class="school-logo" aria-hidden="true"><img src="${src}" alt="" loading="lazy" decoding="async"
+      onerror="this.parentNode.outerHTML = SchoolTheme.swatch('${id}')" /></span>`;
+  },
+
   // Two-color dot for menus
   swatch(id) {
     const c = this.get(id) || this.ROOMME;
