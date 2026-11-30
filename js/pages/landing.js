@@ -1,59 +1,61 @@
-// Landing page (marketing). Built from real listing data wherever possible.
-// Hero: "I need a room near [campus] for under [₱10,000] a month."
+// Landing page (marketing). School first: ask where they study, then show rooms near it.
+// Paints instantly from the build-time snapshot (or the last visit's cache), then refreshes live.
 const LandingPage = {
-  school: null,
-  budget: 10000,
+  budget: 0,
   _props: null,
   map: null,
+  NEAR_MINS: 25,
+  BUDGETS: [0, 5000, 10000, 15000],
 
   render() {
-    if (!this.school) this.school = Geo.getSchoolId() || 'mapua';
     return `
       <div class="landing">
-        <section class="rm-wrap lp-hero">
-          <div class="lp-hero-copy">
-            <h1 class="sentence" id="hero-sentence">
-              I need a room near
-              <label class="slot" title="Choose your campus">
-                <select id="hero-school" aria-label="Campus" onchange="LandingPage.setSchool(this.value)">${this.schoolOptions()}</select><span class="caret"></span>
-              </label>
-              <span class="nowrap">for under
-              <label class="slot" title="Your monthly budget">
-                <span class="peso">₱</span><input id="hero-budget" inputmode="numeric" aria-label="Monthly budget in pesos"
-                  value="${this.budget.toLocaleString()}" oninput="LandingPage.setBudget(this.value)" onblur="this.value = LandingPage.budget.toLocaleString(); LandingPage.fitBudget()" />
-              </label></span>
-              <span class="nowrap">a month.</span>
-            </h1>
-            <div class="lp-hero-actions">
-              <button class="btn btn-primary btn-xl" onclick="LandingPage.search()">Show rooms</button>
-              <a class="text-link" href="#/register">I'm a landlord</a>
-            </div>
-            <p class="lp-hero-note" id="hero-note">Rooms near Metro Manila campuses, each with the walk to class.</p>
-          </div>
-
-          <aside class="nearby" aria-live="polite" aria-busy="true" id="nearby">
-            <div class="nearby-head">
-              <h2 id="nearby-title">Closest to campus</h2>
-              <a href="#/properties" onclick="event.preventDefault(); LandingPage.search()">See all</a>
-            </div>
-            <div id="nearby-list">${this.skeletonRows(4)}</div>
-          </aside>
-        </section>
+        <section class="lp-school" id="lp-school" aria-live="polite"></section>
+        <div class="rm-wrap lp-rooms-wrap" id="lp-rooms"></div>
 
         <section class="lp-walk">
           <div class="rm-wrap lp-walk-grid">
             <div>
-              <h2 class="lp-title" id="walk-headline">See the walk before you visit.</h2>
-              <p class="lp-sub">Every room is pinned on the map next to your campus, with the walking time worked out for you. Sort by it, filter by budget, then open the room to see the actual route.</p>
+              <h2 class="lp-title" id="walk-headline">See the walk before you visit</h2>
+              <p class="lp-sub">Every room is pinned next to your campus with the walking time worked out. Open a room to see the actual route to the gate.</p>
               <button class="btn btn-secondary" onclick="LandingPage.search()">Open the map</button>
             </div>
             <div class="lp-walk-map"><div id="landing-map" class="rm-map"></div></div>
           </div>
         </section>
 
+        <section class="lp-safe">
+          <div class="rm-wrap">
+            <h2 class="lp-title">How RoomMe keeps renting safe</h2>
+            <p class="lp-sub">Paying a deposit to a stranger is the scary part. These are the rules every rental on RoomMe follows.</p>
+            <div class="safe-grid">
+              <article class="safe-item">
+                <span class="safe-icon" aria-hidden="true">${this.icons.check}</span>
+                <h3>Landlords are checked</h3>
+                <p>A Verified mark means our team reviewed the landlord's documents for that place. You can see it on the room before you message anyone.</p>
+              </article>
+              <article class="safe-item">
+                <span class="safe-icon" aria-hidden="true">${this.icons.wallet}</span>
+                <h3>Pay only to the details in RoomMe</h3>
+                <p>Your landlord's GCash, Maya or bank details are shown on your payment page. If someone asks you to pay somewhere else, don't.</p>
+              </article>
+              <article class="safe-item">
+                <span class="safe-icon" aria-hidden="true">${this.icons.receipt}</span>
+                <h3>Every payment leaves a receipt</h3>
+                <p>Upload your receipt and the landlord confirms it. Deposits, advance and monthly rent stay listed on your account.</p>
+              </article>
+              <article class="safe-item">
+                <span class="safe-icon" aria-hidden="true">${this.icons.chat}</span>
+                <h3>Talk before you pay</h3>
+                <p>Ask about curfew, visitors or a viewing in chat first. Your phone number and email stay private until you choose to share them.</p>
+              </article>
+            </div>
+          </div>
+        </section>
+
         <section class="lp-features">
           <div class="rm-wrap">
-            <h2 class="lp-title">Chat, apply and pay in one place.</h2>
+            <h2 class="lp-title">Chat, apply and pay in one place</h2>
             <div class="feature-grid">
               <article class="feature">
                 <div class="feature-shot" aria-hidden="true">
@@ -65,7 +67,6 @@ const LandingPage = {
                 </div>
                 <h3>Ask the landlord anything</h3>
                 <p>Messages arrive the moment they're sent, and you can see when the landlord is typing.</p>
-                <small class="feature-cap">Example conversation</small>
               </article>
               <article class="feature">
                 <div class="feature-shot" aria-hidden="true" id="shot-movein">${this.moveInShot(6000)}</div>
@@ -74,20 +75,11 @@ const LandingPage = {
                 <small class="feature-cap" id="movein-cap">Based on a ₱6,000 room</small>
               </article>
               <article class="feature">
-                <div class="feature-shot" aria-hidden="true" id="shot-pay">${this.paymentsShot(6000)}</div>
+                <div class="feature-shot" aria-hidden="true">${this.paymentsShot(6000)}</div>
                 <h3>Pay your landlord, keep the receipts</h3>
                 <p>Pay by GCash, Maya or bank transfer, upload the receipt, and see each payment confirmed.</p>
-                <small class="feature-cap">Example payments</small>
               </article>
             </div>
-          </div>
-        </section>
-
-        <section class="schools">
-          <div class="rm-wrap">
-            <h2 class="lp-title" id="schools-title">Rooms near Metro Manila campuses</h2>
-            <p class="lp-sub">Counts are rooms within a 25-minute walk of each campus.</p>
-            <div class="school-grid" id="school-grid">${'<div class="school-tile is-loading"></div>'.repeat(8)}</div>
           </div>
         </section>
 
@@ -95,18 +87,9 @@ const LandingPage = {
           <div class="rm-wrap">
             <h2 class="lp-title">From search to move-in</h2>
             <ol class="steps-list">
-              <li>
-                <h3>Find a room near class</h3>
-                <p>Pick your campus and budget. Rooms are sorted by how long the walk takes.</p>
-              </li>
-              <li>
-                <h3>Message the landlord</h3>
-                <p>Ask about curfew, deposits or a viewing before you commit to anything.</p>
-              </li>
-              <li>
-                <h3>Apply and move in</h3>
-                <p>Send your application, then pay your deposit, advance and monthly rent through RoomMe.</p>
-              </li>
+              <li><h3>Pick your campus</h3><p>Rooms are sorted by how long the walk to class takes.</p></li>
+              <li><h3>Message the landlord</h3><p>Ask about curfew, deposits or a viewing before you commit to anything.</p></li>
+              <li><h3>Apply and move in</h3><p>Send your application, then pay your deposit, advance and monthly rent through RoomMe.</p></li>
             </ol>
           </div>
         </section>
@@ -114,8 +97,8 @@ const LandingPage = {
         <section class="landlord-band">
           <div class="rm-wrap">
             <div>
-              <h2>Have a room near a campus? List it for free.</h2>
-              <p>Students see your photos, price and exact walk to their school. Applications, chat and rent receipts stay in one inbox.</p>
+              <h2>Have a room near a campus?</h2>
+              <p>List it for free. Students see your photos, price and the exact walk to their school, and applications, chat and rent receipts stay in one inbox.</p>
             </div>
             <button class="btn btn-secondary btn-lg" onclick="Router.navigate('/register')">List your place</button>
           </div>
@@ -123,8 +106,8 @@ const LandingPage = {
 
         <section class="lp-final">
           <div class="rm-wrap">
-            <h2 id="final-title">Start with your campus.</h2>
-            <button class="btn btn-primary btn-xl" id="final-cta" onclick="LandingPage.search()">Show rooms</button>
+            <h2 id="final-title">Your room is a short walk away</h2>
+            <button class="btn btn-primary btn-xl" id="final-cta" onclick="LandingPage.finalCta()">Find my room</button>
           </div>
         </section>
 
@@ -138,8 +121,11 @@ const LandingPage = {
     `;
   },
 
-  skeletonRows(n) {
-    return Array.from({ length: n }, () => `<div class="nearby-row is-loading"><span class="ph"></span><span class="nr-main"><span class="sk sk-line"></span><span class="sk sk-short"></span></span><span class="sk sk-price"></span></div>`).join('');
+  icons: {
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l7.5 3v6c0 4.6-3.2 8.4-7.5 10-4.3-1.6-7.5-5.4-7.5-10v-6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>',
+    wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16 15h2"/></svg>',
+    receipt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
   },
 
   moveInShot(price) {
@@ -160,196 +146,204 @@ const LandingPage = {
     </ul>`;
   },
 
-  schoolOptions() {
-    if (!Geo.universities.length) return `<option value="${this.school}">your campus</option>`;
-    return Geo.universities.map(u => `<option value="${u.id}" ${u.id === this.school ? 'selected' : ''}>${escapeHtml(u.short)}</option>`).join('');
+  // ─── Data: snapshot/cache first, live after ────────────────────────────
+  cached() {
+    const snap = window.ROOMME_SNAPSHOT;
+    let cache = null;
+    try { cache = JSON.parse(localStorage.getItem('roomme_props_cache') || 'null'); } catch (e) {}
+    // Use whichever is newer
+    const pick = [snap, cache].filter(x => x && Array.isArray(x.properties)).sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+    return pick ? pick.properties : null;
   },
 
   async afterRender() {
-    await Geo.load();
-    if (!Geo.universities.some(u => u.id === this.school)) this.school = Geo.universities[0] ? Geo.universities[0].id : null;
-    const sel = document.getElementById('hero-school');
-    if (sel) sel.innerHTML = this.schoolOptions();
-    this.fitSelect();
-    this.fitBudget();
+    if (!Geo.universities.length) Geo.useSnapshot();
+    if (!this._props) this._props = this.cached();
+    if (Geo.universities.length && this._props) this.paint();
+    else this.paintLoading();
 
-    if (!this._props) {
-      try {
-        const live = await API.get('/properties');
-        this._props = Array.isArray(live) ? live : [];
-      } catch (e) {
-        this._props = null;
-        const list = document.getElementById('nearby-list');
-        if (list) list.innerHTML = `<div class="nearby-empty">${escapeHtml(e.message)}<br><button class="btn btn-secondary btn-sm" style="margin-top:10px" onclick="LandingPage.afterRender()">Try again</button></div>`;
-        return;
-      }
+    const [unis, live] = await Promise.all([
+      Geo.load(),
+      API.get('/properties').catch(e => e),
+    ]);
+    if (!document.getElementById('lp-school')) return; // navigated away
+    if (Array.isArray(live)) {
+      this._props = live;
+      try { localStorage.setItem('roomme_props_cache', JSON.stringify({ properties: live, at: Date.now() })); } catch (e) {}
+    } else if (!this._props) {
+      this.paintError(live && live.message);
+      return;
     }
-    const box = document.getElementById('nearby');
-    if (box) box.setAttribute('aria-busy', 'false');
-    this.renderAll();
+    if (unis.length) this.paint();
   },
 
-  renderAll() {
-    this.renderNearby();
-    this.renderWalk();
-    this.renderSchools();
-    this.renderCopy();
+  school() {
+    const id = Geo.getSchoolId();
+    return Geo.universities.find(u => u.id === id) || null;
   },
 
-  // Form fields don't size to their text, so measure the text and size them to it
-  textWidth(el, text) {
-    const probe = document.createElement('span');
-    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:inherit;letter-spacing:inherit';
-    probe.textContent = text;
-    el.parentNode.appendChild(probe);
-    const w = probe.getBoundingClientRect().width;
-    probe.remove();
-    return w;
-  },
-
-  fitSelect() {
-    const sel = document.getElementById('hero-school');
-    if (!sel) return;
-    const text = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : '';
-    sel.style.width = (this.textWidth(sel, text) + 0.6 * parseFloat(getComputedStyle(sel).fontSize)) + 'px';
-  },
-
-  fitBudget() {
-    const input = document.getElementById('hero-budget');
-    if (input) input.style.width = (this.textWidth(input, input.value || '0') + 4) + 'px';
-  },
-
-  setSchool(id) {
-    this.school = id;
-    this.fitSelect();
-    if (this._props) this.renderAll();
-  },
-
-  setBudget(raw) {
-    const n = parseInt(String(raw).replace(/[^\d]/g, ''), 10);
-    this.budget = Number.isFinite(n) && n > 0 ? Math.min(n, 999999) : 0;
-    this.fitBudget();
-    clearTimeout(this._t);
-    this._t = setTimeout(() => { if (this._props) { this.renderNearby(); this.renderWalk(); this.renderCopy(); } }, 200);
-  },
-
-  currentSchool() {
-    return Geo.universities.find(u => u.id === this.school) || null;
-  },
-
-  matches() {
-    const school = this.currentSchool();
-    if (!school || !this._props) return [];
-    return this._props
-      .filter(p => Geo.hasCoords(p) && p.availableSlots > 0 && (!this.budget || p.price <= this.budget))
+  near(school, budget = this.budget) {
+    return (this._props || [])
+      .filter(p => Geo.hasCoords(p) && p.availableSlots > 0 && (!budget || p.price <= budget))
       .map(p => ({ p, km: Geo.km(p, school) }))
+      .filter(x => Geo.walkMinutes(x.km) <= this.NEAR_MINS)
       .sort((a, b) => a.km - b.km);
   },
 
-  walkLabel(km) {
-    const mins = Geo.walkMinutes(km);
-    return mins <= 30
-      ? `<span class="walk">${Geo.walkIcon}${mins} min walk</span>`
-      : `<span class="walk walk-far">${Geo.walkIcon}${Geo.format(km)} away</span>`;
+  paint() {
+    const school = this.school();
+    if (school) this.paintSchool(school); else this.paintPicker();
+    this.renderWalk(school);
+    this.renderCopy(school);
   },
 
-  renderNearby() {
-    const list = document.getElementById('nearby-list');
-    const title = document.getElementById('nearby-title');
-    if (!list) return;
-    const school = this.currentSchool();
-    if (title && school) title.textContent = `Closest to ${school.short}`;
-    const rows = this.matches().slice(0, 4);
-    if (!rows.length) {
-      list.innerHTML = `<div class="nearby-empty">No open rooms under ₱${this.budget.toLocaleString()} near ${school ? escapeHtml(school.short) : 'this campus'} yet. Try raising your budget.</div>`;
+  paintLoading() {
+    const el = document.getElementById('lp-school');
+    if (el) el.innerHTML = `<div class="rm-wrap"><h1 class="lp-q">Where do you study?</h1>
+      <div class="campus-grid" aria-busy="true">${'<span class="campus is-loading"></span>'.repeat(8)}</div></div>`;
+  },
+
+  paintError(msg) {
+    const el = document.getElementById('lp-school');
+    if (el) el.innerHTML = `<div class="rm-wrap"><h1 class="lp-q">Where do you study?</h1>
+      <p class="lp-school-note">${escapeHtml(msg || 'Rooms could not be loaded.')}</p>
+      <button class="btn btn-secondary" onclick="LandingPage.afterRender()">Try again</button></div>`;
+  },
+
+  // State A: no campus yet, so ask
+  paintPicker() {
+    const el = document.getElementById('lp-school');
+    const rooms = document.getElementById('lp-rooms');
+    if (rooms) rooms.innerHTML = '';
+    if (!el) return;
+    const list = Geo.universities
+      .map(u => ({ u, n: this.near(u, 0).length }))
+      .sort((a, b) => b.n - a.n || a.u.short.localeCompare(b.u.short));
+    el.innerHTML = `<div class="rm-wrap">
+      <h1 class="lp-q">Where do you study?</h1>
+      <p class="lp-school-note">Pick your campus and we'll show rooms you can walk to.</p>
+      <div class="campus-grid">
+        ${list.map(({ u, n }) => `<button class="campus" onclick="LandingPage.pick('${u.id}')">
+          <span class="campus-name">${escapeHtml(u.short)}</span>
+          <span class="campus-count">${n ? `${n} room${n > 1 ? 's' : ''} nearby` : 'No rooms yet'}</span>
+        </button>`).join('')}
+      </div>
+      <div class="lp-school-links">
+        <a href="#/properties">Browse every room</a>
+        <a href="#/register">I'm a landlord</a>
+      </div>
+    </div>`;
+  },
+
+  // State B: show rooms near their campus
+  paintSchool(school) {
+    const el = document.getElementById('lp-school');
+    const rooms = document.getElementById('lp-rooms');
+    if (!el || !rooms) return;
+    const all = this.near(school, 0);
+    const shown = this.near(school);
+    const cheapest = all.length ? Math.min(...all.map(x => x.p.price)) : 0;
+    el.innerHTML = `<div class="rm-wrap">
+      <div class="lp-school-top">
+        <span class="lp-school-label">Rooms near</span>
+        <button class="change-campus" onclick="LandingPage.changeCampus()">Change campus</button>
+      </div>
+      <h1 class="lp-campus" title="${escapeHtml(school.name)}">${escapeHtml(school.short)}</h1>
+      <p class="lp-school-note">${all.length
+        ? `${all.length} open room${all.length > 1 ? 's' : ''} within a ${this.NEAR_MINS}-minute walk, from ₱${cheapest.toLocaleString()} a month.`
+        : `No open rooms within a ${this.NEAR_MINS}-minute walk yet.`}</p>
+      <div class="chips lp-budget" role="group" aria-label="Monthly budget">
+        ${this.BUDGETS.map(b => `<button class="chip" aria-pressed="${this.budget === b}" onclick="LandingPage.setBudget(${b})">${b ? `Under ₱${(b / 1000)}k` : 'Any price'}</button>`).join('')}
+      </div>
+    </div>`;
+
+    const isLoggedIn = !!Auth.getCurrentUser();
+    if (!shown.length) {
+      rooms.innerHTML = `<div class="lp-rooms-empty">
+        <h2>${all.length ? 'Nothing at that price yet' : `No rooms near ${escapeHtml(school.short)} yet`}</h2>
+        <p>${all.length ? 'Try a higher budget, or see rooms a little further out.' : 'See rooms a little further out, or pick another campus.'}</p>
+        <button class="btn btn-secondary" onclick="LandingPage.search()">See rooms further out</button>
+      </div>`;
       return;
     }
-    list.innerHTML = rows.map(({ p, km }) => {
-      const photo = p.photos && p.photos[0] ? API.fileUrl(p.photos[0]) : '';
-      return `<a class="nearby-row" href="#/property/${p.id}">
-        <span class="ph" style="${photo ? `background-image:url('${escapeHtml(photo)}')` : ''}"></span>
-        <span class="nr-main"><span class="t">${escapeHtml(p.title)}</span>${this.walkLabel(km)}</span>
-        <span class="price">₱${p.price.toLocaleString()}<small>/mo</small></span>
-      </a>`;
-    }).join('');
-    list.classList.remove('swap');
-    void list.offsetWidth; // restart the fade so the change is noticeable
-    list.classList.add('swap');
+    rooms.innerHTML = `
+      <div class="listing-grid lp-room-grid">${shown.slice(0, 6).map(({ p }) => PropertiesListPage.renderPropertyCard(p, 0, isLoggedIn)).join('')}</div>
+      <div class="lp-rooms-more">
+        <button class="btn btn-primary btn-lg" onclick="LandingPage.search()">See all ${shown.length} room${shown.length > 1 ? 's' : ''} near ${escapeHtml(school.short)}</button>
+      </div>`;
   },
 
-  renderWalk() {
-    const school = this.currentSchool();
+  pick(id) {
+    Geo.setSchoolId(id);
+    this.budget = 0;
+    this.paint();
+    const el = document.getElementById('lp-school');
+    if (el) el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  },
+
+  changeCampus() {
+    Geo.setSchoolId('');
+    this.paint();
+  },
+
+  setBudget(b) {
+    this.budget = b;
+    const school = this.school();
+    if (school) { this.paintSchool(school); this.renderCopy(school); }
+  },
+
+  renderWalk(school) {
     const head = document.getElementById('walk-headline');
-    const best = this.matches()[0];
-    if (head && school && best) {
-      const mins = Geo.walkMinutes(best.km);
-      head.textContent = mins <= 30
-        ? `The closest room to ${school.short} is a ${mins}-minute walk.`
-        : `The closest room to ${school.short} is ${Geo.format(best.km)} away.`;
-    }
     const el = document.getElementById('landing-map');
-    if (!el || !Geo.available() || !school) return;
-    if (this.map) { this.map.remove(); this.map = null; }
-    const map = Geo.createMap(el, { center: [school.lat, school.lng], zoom: 15 });
+    const target = school || Geo.universities[0];
+    if (!el || !target) return;
+    const near = this.near(target, 0);
+    if (head) {
+      head.textContent = school && near[0]
+        ? `The closest room to ${school.short} is a ${Geo.walkMinutes(near[0].km)}-minute walk`
+        : 'See the walk before you visit';
+    }
+    if (!Geo.available()) return;
+    // Repaints happen when live data replaces the snapshot; skip the map if nothing on it changed
+    const key = target.id + '|' + near.slice(0, 8).map(x => x.p.id + x.p.price).join(',');
+    if (this.map && this._mapKey === key && el.contains(this.map.getContainer())) return;
+    if (this.map) { this.map.stop(); this.map.remove(); this.map = null; }
+    this._mapKey = key;
+    const map = Geo.createMap(el, { center: [target.lat, target.lng], zoom: 15 });
     if (!map) return;
     this.map = map;
-    map.dragging.disable(); map.touchZoom.disable(); map.doubleClickZoom.disable(); map.boxZoom.disable(); map.keyboard.disable();
-    const near = this.matches().slice(0, 8);
-    const bounds = [[school.lat, school.lng]];
-    near.forEach(({ p }) => {
+    map.dragging.disable(); map.touchZoom.disable(); map.doubleClickZoom.disable(); map.boxZoom.disable(); map.keyboard.disable(); map.scrollWheelZoom.disable();
+    const bounds = [[target.lat, target.lng]];
+    near.slice(0, 8).forEach(({ p }, i) => {
       L.marker([p.lat, p.lng], { icon: Geo.pricePin(p.price), keyboard: false }).addTo(map)
         .on('click', () => Router.navigate('/property/' + p.id));
-      bounds.push([p.lat, p.lng]);
+      if (i < 4) bounds.push([p.lat, p.lng]);
     });
-    L.marker([school.lat, school.lng], { icon: Geo.pin('school'), zIndexOffset: 1000, keyboard: false }).addTo(map);
-    map.fitBounds(bounds.slice(0, 5), { padding: [36, 36], maxZoom: 16 });
+    L.marker([target.lat, target.lng], { icon: Geo.pin('school'), zIndexOffset: 1000, keyboard: false }).addTo(map);
+    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16, animate: false });
   },
 
-  renderSchools() {
-    const grid = document.getElementById('school-grid');
-    if (!grid || !this._props) return;
-    const withCounts = Geo.universities.map(u => ({
-      u,
-      n: this._props.filter(p => Geo.hasCoords(p) && Geo.walkMinutes(Geo.km(p, u)) <= 25).length,
-    })).sort((a, b) => b.n - a.n);
-    const title = document.getElementById('schools-title');
-    if (title) title.textContent = `Rooms near ${Geo.universities.length} Metro Manila campuses`;
-    grid.innerHTML = withCounts.map(({ u, n }) => `
-      <button class="school-tile ${u.id === this.school ? 'is-current' : ''}" onclick="LandingPage.openSchool('${u.id}')">
-        <span class="n">${escapeHtml(u.short)}</span>
-        <span class="c">${n ? `${n} room${n > 1 ? 's' : ''}` : 'None yet'}</span>
-      </button>`).join('');
-  },
-
-  renderCopy() {
-    const school = this.currentSchool();
-    const open = (this._props || []).filter(p => p.availableSlots > 0);
-    const note = document.getElementById('hero-note');
-    if (note && open.length) {
-      note.textContent = `${open.length} open room${open.length > 1 ? 's' : ''} near ${Geo.universities.length} Metro Manila campuses, each showing the walk to class.`;
-    }
-    const cta = document.getElementById('final-cta');
-    if (cta && school) cta.textContent = `Show rooms near ${school.short}`;
-    const best = this.matches()[0];
+  renderCopy(school) {
+    const best = school ? this.near(school)[0] : null;
     const price = best ? best.p.price : 6000;
     const mi = document.getElementById('shot-movein');
     if (mi) mi.innerHTML = this.moveInShot(price);
-    const pay = document.getElementById('shot-pay');
-    if (pay) pay.innerHTML = this.paymentsShot(price);
     const cap = document.getElementById('movein-cap');
     if (cap) cap.textContent = best ? `For ${best.p.title}, ₱${price.toLocaleString()} a month` : `Based on a ₱${price.toLocaleString()} room`;
+    const cta = document.getElementById('final-cta');
+    if (cta) cta.textContent = school ? `See rooms near ${school.short}` : 'Pick your campus';
   },
 
-  openSchool(id) {
-    this.school = id;
-    this.search();
+  finalCta() {
+    if (this.school()) return this.search();
+    const el = document.getElementById('lp-school');
+    if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
   },
 
   search() {
-    Geo.setSchoolId(this.school);
     PropertiesListPage.filters.priceMax = this.budget || 50000;
     PropertiesListPage.sortBy = null;
-    if (this.map) { this.map.remove(); this.map = null; }
+    if (this.map) { this.map.stop(); this.map.remove(); this.map = null; }
     Router.navigate('/properties');
   },
 };

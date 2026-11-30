@@ -4,8 +4,18 @@ const Geo = {
   universities: [],
   _loading: null,
 
+  // Campus list baked in at build time, so the first paint doesn't wait on the server
+  useSnapshot() {
+    const snap = window.ROOMME_SNAPSHOT;
+    if (!this.universities.length && snap && Array.isArray(snap.universities) && snap.universities.length) {
+      this.universities = snap.universities;
+    }
+    return this.universities;
+  },
+
   // Load campus list once from the backend
   load() {
+    this.useSnapshot();
     if (this.universities.length) return Promise.resolve(this.universities);
     if (!this._loading) {
       this._loading = fetch(API_BASE + '/geo/universities')
@@ -83,8 +93,8 @@ const Geo = {
     if (!d) return '';
     const name = escapeHtml(d.school.short || d.school.name || 'campus');
     const mins = this.walkMinutes(d.km);
-    if (mins <= 30) return `<span class="walk">${this.walkIcon}${mins} min walk to ${name}</span>`;
-    return `<span class="walk walk-far">${this.walkIcon}${this.format(d.km)} from ${name}</span>`;
+    if (mins <= 30) return `<span class="walk">${this.walkIcon}${mins} min walk</span>`;
+    return `<span class="walk walk-far">${this.walkIcon}${this.format(d.km)} away</span>`;
   },
 
   schoolSelectHtml(onchange) {

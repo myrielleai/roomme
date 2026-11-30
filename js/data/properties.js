@@ -313,3 +313,8 @@ var PROPERTIES_DATA = [
     createdAt: '2025-10-20'
   }
 ];
+
+// Prefer the real listings captured at build time over the demo data above
+if (window.ROOMME_SNAPSHOT && Array.isArray(window.ROOMME_SNAPSHOT.properties) && window.ROOMME_SNAPSHOT.properties.length) {
+  PROPERTIES_DATA = window.ROOMME_SNAPSHOT.properties;
+}

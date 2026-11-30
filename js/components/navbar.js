@@ -68,11 +68,11 @@ const Navbar = {
   },
 
   logo() {
-    // A door: the thing between you and your room
-    return `<svg class="rm-logo" width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
-      <rect x="1" y="1" width="30" height="30" rx="9" fill="#1F5C4B"/>
-      <path d="M10 26V12.5a6 6 0 0 1 12 0V26" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round"/>
-      <circle cx="19" cy="19.5" r="1.9" fill="#F3A712"/>
+    // A door in jeepney red with a mango knob: the way into your room
+    return `<svg class="rm-logo" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="29" height="29" rx="7" fill="#D62E17" stroke="#17130E" stroke-width="2.5"/>
+      <path d="M10 27V13a6 6 0 0 1 12 0v14" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="19" cy="19.5" r="2.2" fill="#FFC629" stroke="#17130E" stroke-width="1.2"/>
     </svg>`;
   },
 

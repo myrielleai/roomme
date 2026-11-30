@@ -1,0 +1,211 @@
+/* ==========================================================================
+   RoomMe brand layer: "campus bold"
+   Loaded after theme.css. One loud idea, used consistently:
+   condensed black headlines + ink outlines with hard shadows + mango stickers.
+   Everything else stays quiet.
+   ========================================================================== */
+
+body { font-family: var(--font-family); font-stretch: 100%; color: var(--ink); }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+::selection { background: var(--yellow); color: var(--ink); }
+a { color: var(--blue); }
+
+/* ─── Type ───────────────────────────────────────────────────────────────── */
+/* Display: extra-condensed black caps. Only for page headlines. */
+.display, .lp-hero h1, .lp-title, .lp-final h2, .home-head h1, .listings-head h1, .detail-title h1, .landlord-band h2 {
+  font-stretch: 62%;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.005em;
+  line-height: 0.92;
+}
+h2, h3 { font-stretch: 85%; font-weight: 800; letter-spacing: -0.01em; }
+.dashboard-page-title { font-stretch: 70%; font-weight: 900; text-transform: uppercase; letter-spacing: 0; }
+
+/* ─── Logo ───────────────────────────────────────────────────────────────── */
+.navbar-brand span { font-stretch: 62%; font-weight: 900; font-size: 1.65rem; letter-spacing: 0.01em; text-transform: uppercase; }
+
+/* ─── Buttons: ink outline + hard shadow that presses in when clicked ──── */
+.btn { border-radius: 10px; font-weight: 750; letter-spacing: 0; }
+.btn-primary, .btn-secondary, .btn-danger {
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 120ms ease;
+}
+.btn-primary { background: var(--red); color: #fff; }
+.btn-primary:hover { background: var(--red-dark); box-shadow: 4px 4px 0 var(--ink); transform: translate(-1px, -1px); }
+.btn-secondary { background: var(--paper); color: var(--ink); }
+.btn-secondary:hover { background: var(--yellow-soft); box-shadow: 4px 4px 0 var(--ink); transform: translate(-1px, -1px); }
+.btn-primary:active, .btn-secondary:active, .btn-danger:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.btn-danger { background: var(--rose); color: #fff; }
+.btn-ghost { border: 0; box-shadow: none; }
+.btn-sm.btn-primary, .btn-sm.btn-secondary, .btn-sm.btn-danger { box-shadow: 2px 2px 0 var(--ink); }
+.btn-sm.btn-primary:hover, .btn-sm.btn-secondary:hover { box-shadow: 3px 3px 0 var(--ink); }
+.btn-primary:disabled, .btn-secondary:disabled, .btn-primary:disabled:hover, .btn-secondary:disabled:hover { transform: none; box-shadow: 2px 2px 0 var(--ink); }
+.btn.is-done { background: var(--green); }
+.btn-xl { height: 60px; font-size: 1.12rem; padding: 0 30px; }
+
+/* ─── Inputs & chips ─────────────────────────────────────────────────────── */
+.form-input, .form-select, .form-textarea { border: 2px solid var(--line); border-radius: 10px; }
+.form-input:focus, .form-select:focus, .form-textarea:focus { border-color: var(--ink); box-shadow: 3px 3px 0 var(--yellow); }
+.chip { border: 2px solid var(--line); font-weight: 650; }
+.chip:hover { border-color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.view-switch { border: 2px solid var(--ink); }
+.view-switch button[aria-pressed="true"] { background: var(--yellow); color: var(--ink); }
+.view-switch button + button { border-left: 2px solid var(--ink); }
+
+/* ─── Sticker: the brand's signature (walk time, labels) ──────────────── */
+.sticker, .walk {
+  display: inline-flex; align-items: center; gap: 5px;
+  background: var(--yellow); color: var(--ink);
+  border: 2px solid var(--ink); border-radius: 7px;
+  padding: 2px 8px 2px 6px;
+  font-stretch: 75%; font-weight: 850; font-size: 0.86rem; text-transform: uppercase; letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+.walk svg { width: 14px; height: 14px; stroke-width: 2.6; }
+.walk.walk-far { background: var(--paper); }
+.room-card .walk { transform: rotate(-2deg); margin-top: 10px; }
+.room-card:hover .walk { transform: rotate(0deg); transition: transform 150ms ease; }
+
+/* ─── Cards ──────────────────────────────────────────────────────────────── */
+.room-card .photo { border: 2px solid var(--ink); border-radius: 14px; }
+.room-card .title { font-weight: 750; }
+.room-card .photo .tag { border: 2px solid var(--ink); font-weight: 800; }
+.room-card .photo .tag.full { background: var(--ink); }
+.room-card .fav { border: 2px solid var(--ink); }
+.room-card.is-hot .photo { outline: none; box-shadow: 5px 5px 0 var(--yellow); }
+.vcheck { color: var(--blue); }
+
+.glass-card, .nearby, .book-card, .todo-list, .room-rows, .your-room, .movein, .shot-pay {
+  border: 2px solid var(--ink);
+}
+.book-card, .your-room { box-shadow: 5px 5px 0 var(--ink); }
+.todo + .todo, .room-rows li + li, .movein div + div, .shot-pay li + li { border-top: 2px solid var(--sand-deep); }
+.todo.is-urgent { background: #FDEDEA; }
+.home-block h2 .count, .nearby-head .count { background: var(--yellow); border: 2px solid var(--ink); }
+.rr-state { border: 2px solid currentColor; background: transparent; }
+
+/* ─── Navbar ─────────────────────────────────────────────────────────────── */
+.navbar { border-bottom: 2px solid var(--ink); background: rgba(255,255,255,0.97); }
+.navbar-link { font-weight: 650; }
+.navbar-link.active { background: var(--yellow); color: var(--ink); }
+.navbar-notification-btn { border: 2px solid var(--ink); }
+.notification-dot { background: var(--red); }
+.navbar-avatar { background: var(--blue); color: #fff !important; border: 2px solid var(--ink); font-weight: 800; }
+.navbar-mobile-toggle { border: 2px solid var(--ink); border-radius: 10px; background: var(--paper); color: var(--ink); }
+.navbar-user-menu, .notification-dropdown { border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); }
+
+/* ─── Map pins ───────────────────────────────────────────────────────────── */
+.rm-price-pin { border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); font-stretch: 80%; font-weight: 850; }
+.rm-price-pin.hot, .rm-price-pin:hover { background: var(--yellow); color: var(--ink); transform: scale(1.1); }
+.rm-pin { background: var(--blue); border-color: var(--ink); }
+.rm-pin-school { background: var(--red); }
+.rm-map, .listings-map, .lp-walk-map { border: 2px solid var(--ink); }
+
+/* ─── Chat ───────────────────────────────────────────────────────────────── */
+.message-bubble.sent { background: var(--blue); }
+.message-contact.active { background: var(--yellow-soft); }
+.message-contact-avatar { background: var(--blue) !important; }
+
+/* ─── Badges in older pages ─────────────────────────────────────────────── */
+.badge-primary, .badge-verified { background: var(--green-tint); color: var(--green); }
+.badge-amber { background: var(--yellow-soft); color: #6B4E00; }
+
+/* ─── Modal & toast ──────────────────────────────────────────────────────── */
+.modal { border: 2px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); }
+.toast { border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
+
+#route-progress { background: linear-gradient(90deg, transparent, var(--red), transparent); background-size: 40% 100%; background-repeat: no-repeat; }
+
+@media (prefers-reduced-motion: reduce) {
+  .room-card .walk, .room-card:hover .walk { transform: none; }
+  .btn:hover, .btn:active { transform: none; }
+}
+
+/* ==========================================================================
+   Homepage: school first
+   ========================================================================== */
+.lp-school {
+  background: var(--yellow);
+  border-bottom: 2px solid var(--ink);
+  padding: 120px 0 44px;
+  scroll-margin-top: 0;
+}
+@media (max-width: 700px) { .lp-school { padding: 96px 0 32px; } }
+
+/* The one loud thing: the question, then the campus name, set huge */
+.lp-q, .lp-campus {
+  font-stretch: 62%; font-weight: 900; text-transform: uppercase;
+  line-height: 0.86; letter-spacing: -0.005em; color: var(--ink);
+  font-size: clamp(3.6rem, 11vw, 9.5rem);
+  max-width: 11ch; text-wrap: balance;
+}
+.lp-campus { max-width: none; overflow-wrap: anywhere; }
+.lp-school-note { font-size: 1.15rem; color: var(--ink); margin-top: 18px; max-width: 48ch; font-weight: 500; }
+
+.campus-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 14px; margin-top: 32px;
+}
+@media (max-width: 520px) { .campus-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
+.campus {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  background: var(--paper); color: var(--ink); text-align: left; cursor: pointer;
+  border: 2px solid var(--ink); border-radius: 12px; padding: 14px 16px 13px;
+  box-shadow: 4px 4px 0 var(--ink);
+  font: inherit; justify-content: space-between;
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 120ms ease;
+}
+.campus:hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--ink); }
+.campus:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); background: var(--yellow-soft); }
+.campus-name { font-stretch: 70%; font-weight: 900; font-size: 1.6rem; text-transform: uppercase; line-height: 1; }
+.campus-count { font-size: 0.92rem; color: var(--ink-2); font-weight: 600; }
+.campus.is-loading { height: 72px; background: rgba(255,255,255,0.55); border-color: rgba(23,19,14,0.25); box-shadow: none; cursor: default; }
+
+.lp-school-links { display: flex; gap: 24px; margin-top: 28px; flex-wrap: wrap; }
+.lp-school-links a { color: var(--ink); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+.lp-school-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
+.lp-school-label { font-stretch: 75%; font-weight: 850; font-size: 1.35rem; text-transform: uppercase; }
+.change-campus {
+  font: inherit; font-weight: 700; font-size: 0.95rem; color: var(--ink); cursor: pointer;
+  background: var(--paper); border: 2px solid var(--ink); border-radius: 999px; padding: 6px 14px;
+}
+.change-campus:hover { background: var(--yellow-soft); }
+.lp-budget { margin-top: 22px; display: flex; gap: 8px; flex-wrap: wrap; }
+.lp-budget .chip { background: var(--paper); border-color: var(--ink); }
+.lp-budget .chip[aria-pressed="true"] { background: var(--ink); color: #fff; }
+
+.lp-rooms-wrap { padding-top: 36px; padding-bottom: 8px; }
+.lp-rooms-wrap:empty { display: none; }
+.lp-room-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { .lp-room-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .lp-room-grid { grid-template-columns: 1fr; } }
+.lp-rooms-more { display: flex; justify-content: center; margin: 36px 0 24px; }
+.lp-rooms-empty { padding: 40px 0 24px; }
+.lp-rooms-empty h2 { font-size: 1.5rem; }
+.lp-rooms-empty p { color: var(--ink-2); margin: 6px 0 18px; }
+
+.lp-walk { margin-top: var(--gap-section); border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+.lp-title { font-size: clamp(2.3rem, 5vw, 3.8rem); max-width: 18ch; margin-bottom: 14px; }
+
+/* Safety */
+.lp-safe { padding: var(--gap-section) 0 calc(var(--gap-section) * 0.5); }
+.safe-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 12px; }
+@media (max-width: 760px) { .safe-grid { grid-template-columns: 1fr; } }
+.safe-item { border: 2px solid var(--ink); border-radius: 14px; padding: 22px 24px 24px; display: grid; grid-template-columns: 44px 1fr; column-gap: 16px; align-items: start; }
+.safe-icon { grid-row: span 2; width: 44px; height: 44px; border-radius: 10px; background: var(--blue); color: #fff; display: grid; place-items: center; border: 2px solid var(--ink); }
+.safe-icon svg { width: 22px; height: 22px; }
+.safe-item h3 { font-size: 1.2rem; margin-bottom: 6px; }
+.safe-item p { color: var(--ink-2); max-width: 46ch; }
+
+.feature-shot { border: 2px solid var(--ink); border-radius: 14px; }
+.steps-list li { border-top: 3px solid var(--ink); }
+.steps-list li::before { font-stretch: 62%; font-weight: 900; font-size: 4rem; color: var(--red); }
+.landlord-band { background: var(--blue); color: #fff; border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+.landlord-band h2 { color: #fff; font-size: clamp(2.2rem, 4.5vw, 3.4rem); }
+.landlord-band p { color: rgba(255,255,255,0.88); }
+.lp-final h2 { font-size: clamp(2.8rem, 7vw, 5.5rem); max-width: 14ch; margin-left: auto; margin-right: auto; }
+.site-footer { border-top: 2px solid var(--ink); }
