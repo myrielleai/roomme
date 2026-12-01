@@ -34,11 +34,11 @@ const UserProfilePage = {
           <div class="pf-id">
             <h1 class="pf-name">${escapeHtml(u.fullName)}</h1>
             <div class="pf-meta">
-              <span class="pf-status ${u.verified ? 'is-verified' : 'is-none'}">${u.verified ? '✓ Verified' : 'Not verified'}</span>
+              <span class="pf-status ${u.verified ? 'is-verified' : 'is-none'}">${u.verified ? `${Geo.vdot}Verified` : 'Not verified'}</span>
               <span>${isStudent ? 'Student' : 'Landlord'}</span>
               ${school || u.university ? `<span class="pf-school">${logo ? `<img src="${logo}" alt="" />` : ''}${escapeHtml(school ? school.name : u.university)}</span>` : ''}
               ${isStudent && u.yearLevel ? `<span>${escapeHtml(u.yearLevel)}</span>` : ''}
-              ${u.phoneVerified ? '<span class="pf-phone-ok">✓ Verified number</span>' : ''}
+              ${u.phoneVerified ? `<span class="pf-phone-ok">${Geo.vdot}Verified number</span>` : ''}
               ${since ? `<span class="pf-since">On RoomMe since ${since}</span>` : ''}
             </div>
             ${facts.filter(Boolean).length ? `<ul class="up-facts">${facts.filter(Boolean).map(f => `<li>${f}</li>`).join('')}</ul>` : ''}

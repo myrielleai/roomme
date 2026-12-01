@@ -22,7 +22,7 @@
      green      #18844A  calamansi: paid, done
      concrete   #F2F1EE  quiet panels
   */
-  --paper: #FFFFFF;
+  --paper: #FBF9F4; /* warm off-white, softer than pure #FFFFFF */
   --ink: #17130E;
   --ink-2: #4A453D;
   --muted: #5F5A52;

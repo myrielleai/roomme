@@ -38,7 +38,7 @@ const ProfilePage = {
           <div class="pf-id">
             <h1 class="pf-name">${escapeHtml(user.fullName)}</h1>
             <div class="pf-meta">
-              <span class="pf-status is-${st.key}" id="pf-status">${st.key === 'verified' ? '✓ ' : ''}${st.label}</span>
+              <span class="pf-status is-${st.key}" id="pf-status">${st.key === 'verified' ? Geo.vdot : ''}${st.label}</span>
               <span>${roleLabel}</span>
               ${isStudent && user.university ? `<span class="pf-school">${logo ? `<img src="${logo}" alt="" />` : ''}${escapeHtml(school ? school.short : user.university)}</span>` : ''}
               ${isStudent && user.yearLevel ? `<span>${escapeHtml(user.yearLevel)}</span>` : ''}
@@ -136,9 +136,9 @@ const ProfilePage = {
   },
 
   phoneState(user) {
-    if (!window.ROOMME_PHONE_CHECK) return user.phoneVerified ? '<span class="pf-phone-ok">✓ Verified number</span>' : '';
+    if (!window.ROOMME_PHONE_CHECK) return user.phoneVerified ? `<span class="pf-phone-ok">${Geo.vdot}Verified number</span>` : '';
     if (!user.phone) return '<small class="pf-help">Add your number so you can verify it.</small>';
-    if (user.phoneVerified) return '<span class="pf-phone-ok">✓ Verified number</span>';
+    if (user.phoneVerified) return `<span class="pf-phone-ok">${Geo.vdot}Verified number</span>`;
     return `<span class="pf-phone-no">Not verified</span>
       <button type="button" class="btn btn-ghost btn-sm" onclick="ProfilePage.verifyPhone()">Verify by text</button>`;
   },
@@ -199,7 +199,7 @@ const ProfilePage = {
     if (st.key === 'verified') return `
       <div class="pf-card-head"><h2>Verification</h2></div>
       <div class="pf-verified">
-        <span class="pf-verified-icon" aria-hidden="true">✓</span>
+        <span class="pf-verified-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M6 12.5l4 4L18 8.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <div><div class="pf-row-title">Your account is verified</div>
         <div class="pf-help">${isStudent ? 'Landlords see the check next to your name.' : 'Students see the check next to your name and listings.'}</div></div>
       </div>`;
@@ -285,7 +285,7 @@ const ProfilePage = {
     if (pill) {
       const st = this.status(user);
       pill.className = 'pf-status is-' + st.key;
-      pill.textContent = (st.key === 'verified' ? '✓ ' : '') + st.label;
+      pill.innerHTML = (st.key === 'verified' ? Geo.vdot : '') + escapeHtml(st.label);
     }
   },
 

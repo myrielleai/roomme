@@ -163,8 +163,13 @@ router.post('/forgot-password', requireHuman, async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   if (!email) return res.status(400).json({ error: 'Enter your email' });
   const user = db.prepare('SELECT id, otpExpiry FROM users WHERE email = ? AND deactivated IS NOT 1').get(email);
-  // Same answer whether or not the account exists, so emails can't be probed
-  if (!user) return res.json({ success: true, message: 'If that email has an account, a reset code is on its way.' });
+  // Same answer whether or not the account exists, so emails can't be probed.
+  // The server log says which one happened (address partly hidden).
+  const masked = email.replace(/^(.{2})[^@]*/, '$1***');
+  if (!user) {
+    console.log(`Password reset: no account for ${masked}, nothing sent`);
+    return res.json({ success: true, message: 'If that email has an account, a reset code is on its way.' });
+  }
   const wait = resendWait(user);
   if (wait) return res.status(429).json({ error: `Wait ${wait} seconds before asking for another code.`, wait });
 
@@ -174,6 +179,7 @@ router.post('/forgot-password', requireHuman, async (req, res) => {
   db.prepare('UPDATE users SET otp = ?, otpExpiry = ? WHERE id = ?').run(otp, otpExpiry, user.id);
 
   const out = await deliverOtp(email, otp, 'reset', 'If that email has an account, a reset code is on its way.');
+  console.log(`Password reset: ${out.status === 200 ? 'code emailed' : 'email failed'} for ${masked}`);
   res.status(out.status).json(out.body);
 });
 

@@ -76,7 +76,12 @@ h2, h3 { font-stretch: 85%; font-weight: 800; letter-spacing: -0.01em; }
 .room-card .photo .tag.full { background: var(--ink); }
 .room-card .fav { border: 2px solid var(--ink); }
 .room-card.is-hot .photo { outline: none; box-shadow: 5px 5px 0 var(--yellow); }
-.vcheck { color: var(--blue); }
+.vcheck { color: var(--green); }
+/* Circle check before a label: "Verified", "ID verified", "Verified number" */
+.vdot { flex: none; display: inline-block; vertical-align: -3px; margin-right: 5px; color: var(--green); }
+.pf-status .vdot, .lb-chip .vdot, .pf-phone-ok .vdot, .vbadge .vdot { margin-right: 4px; }
+.vlabel { display: inline-flex; align-items: center; color: var(--green); font-weight: 700; }
+.pf-status, .lb-chip.is-ok, .vbadge { display: inline-flex; align-items: center; }
 
 .glass-card, .nearby, .book-card, .todo-list, .room-rows, .your-room, .movein, .shot-pay {
   border: 2px solid var(--ink);
@@ -88,7 +93,7 @@ h2, h3 { font-stretch: 85%; font-weight: 800; letter-spacing: -0.01em; }
 .rr-state { border: 2px solid currentColor; background: transparent; }
 
 /* ─── Navbar ─────────────────────────────────────────────────────────────── */
-.navbar { border-bottom: 2px solid var(--ink); background: rgba(255,255,255,0.97); }
+.navbar { border-bottom: 2px solid var(--ink); background: rgba(251,249,244,0.97); }
 .navbar-link { font-weight: 650; }
 .navbar-link.active { background: var(--yellow); color: var(--ink); }
 .navbar-notification-btn { border: 2px solid var(--ink); }
@@ -702,7 +707,7 @@ a.lb-name:hover { text-decoration: underline; }
 }
 .listing-gate::before {
   content: ""; position: absolute; left: -2px; right: -2px; bottom: 100%; height: 140px; pointer-events: none;
-  background: linear-gradient(to bottom, rgba(255,255,255,0), var(--paper, #fff) 85%);
+  background: linear-gradient(to bottom, rgba(251,249,244,0), var(--paper) 85%);
 }
 .listing-gate h2 { font-stretch: 70%; font-weight: 900; text-transform: uppercase; font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 0.95; }
 .listing-gate p { margin: 10px auto 22px; max-width: 46ch; font-weight: 500; }

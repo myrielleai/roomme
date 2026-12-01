@@ -84,7 +84,11 @@ const Geo = {
     return Math.max(1, Math.round(km * 1.3 / 5 * 60));
   },
 
-  checkIcon: '<svg class="vcheck" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Verified listing"><path d="M20 6 9 17l-5-5"/></svg>',
+  // Verified mark: a white check inside a filled circle
+  checkIcon: '<svg class="vcheck" width="17" height="17" viewBox="0 0 24 24" role="img" aria-label="Verified listing"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+
+  // The same circle check, decorative, for use before a text label ("Verified", "ID verified")
+  vdot: '<svg class="vdot" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 
   walkIcon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M9 20l2-6 3 3v4"/><path d="M8 11l3-3 3 2 3 1"/><path d="M11 8l-1 5"/></svg>',
 

@@ -69,7 +69,7 @@ const FavoritesPage = {
                 <div class="property-card-image" style="${p.photos && p.photos[0] ? `background-image:url('${p.photos[0]}');background-size:cover;background-position:center;` : ''}">
                   ${!p.photos || !p.photos[0] ? '<div class="property-card-image-placeholder">🏠</div>' : ''}
                   <div class="property-card-badges">
-                    ${p.verified ? '<span class="badge badge-primary">✓ Verified</span>' : ''}
+                    ${p.verified ? '<span class="badge badge-primary vbadge">${Geo.vdot}Verified</span>' : ''}
                     ${p.availableSlots > 0 ? '<span class="badge badge-sky">Available</span>' : '<span class="badge badge-coral">Full</span>'}
                   </div>
                   <button class="property-card-favorite favorited" 

@@ -63,7 +63,7 @@ const PropertyDetailPage = {
           <div class="sub">
             <span>${escapeHtml(user ? p.address : p.location)}</span>
             ${user && p.addressHidden ? '<span style="color:var(--muted)">Exact address shared once the landlord accepts you</span>' : ''}
-            ${p.verified ? `<span style="display:inline-flex;align-items:center;gap:2px;color:var(--pine);font-weight:600">${Geo.checkIcon}Verified listing</span>` : ''}
+            ${p.verified ? `<span class="vlabel">${Geo.vdot}Verified listing</span>` : ''}
             ${p.genderPreference !== 'Any' ? `<span class="badge badge-secondary">${escapeHtml(p.genderPreference)} only</span>` : ''}
           </div>
         </div>

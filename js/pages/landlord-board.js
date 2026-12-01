@@ -161,8 +161,8 @@ const LandlordBoard = {
     const logo = school && SchoolTheme.logos[school.id];
     const first = escapeHtml((t.fullName || 'them').split(' ')[0]);
     const badges = [
-      t.verificationBadge ? '<span class="lb-chip is-ok">✓ ID verified</span>' : '<span class="lb-chip">ID not verified</span>',
-      t.phoneVerified ? '<span class="lb-chip is-ok">✓ Number</span>' : '',
+      t.verificationBadge ? `<span class="lb-chip is-ok">${Geo.vdot}ID verified</span>` : '<span class="lb-chip">ID not verified</span>',
+      t.phoneVerified ? `<span class="lb-chip is-ok">${Geo.vdot}Number</span>` : '',
     ].join('');
     const facts = [
       a.leaseMonths ? Lease.label(a.leaseMonths) : '',

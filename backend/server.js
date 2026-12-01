@@ -59,8 +59,16 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 const uploadsPath = process.env.UPLOADS_PATH || path.join(__dirname, '..', 'uploads');
 app.use('/uploads', express.static(uploadsPath));
 
-// Serve frontend static files from project root
-app.use(express.static(path.join(__dirname, '..')));
+// Serve the website from this server only in local development, and only the website's own files.
+// In production Vercel serves the site. Serving the whole project folder here exposed the
+// backend code and the database file (backend/roomme-replica.db) to anyone.
+const isProd = process.env.NODE_ENV === 'production';
+const siteRoot = path.join(__dirname, '..');
+if (!isProd) {
+  ['css', 'js', 'img'].forEach(dir => app.use('/' + dir, express.static(path.join(siteRoot, dir))));
+  ['index.html', 'manifest.webmanifest', 'sw.js', 'favicon.svg', 'apple-touch-icon.png', 'og.png']
+    .forEach(file => app.get('/' + file, (req, res) => res.sendFile(path.join(siteRoot, file))));
+}
 
 // Health check (Render uses it; also handy for uptime pings)
 // `email` says which email service is active ('brevo', 'resend', 'smtp' or null), never any keys
@@ -92,8 +100,10 @@ app.use('/api/geo',           require('./routes/geo'));
 app.use('/api/reports',       require('./routes/reports'));
 
 // ─── Catch-all: serve index.html for SPA routing ───────────────────────────
+// (local development only; in production anything that isn't an API route is a 404)
 app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, '..', 'index.html'));
+  if (isProd || req.path.startsWith('/api/')) return res.status(404).json({ error: 'Not found' });
+  res.sendFile(path.join(siteRoot, 'index.html'));
 });
 
 // ─── Error Handler ─────────────────────────────────────────────────────────
