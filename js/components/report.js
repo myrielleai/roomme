@@ -9,7 +9,7 @@ const Report = {
 
   // type: 'listing' | 'user'
   async open(type, id) {
-    if (!Auth.getCurrentUser()) { Router.navigate('/login'); return; }
+    if (!Auth.getCurrentUser()) { Router.requireLogin(); return; }
     const person = type === 'user' ? USERS_DATA.find(u => u.id === id) : null;
     const name = person ? person.fullName : '';
     let reasons;

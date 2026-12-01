@@ -25,16 +25,8 @@ function maybeEmailOfflineRecipient(recipientId, sender, conversationId, preview
   }).catch(err => console.error('Message email failed:', err.message));
 }
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const fs = require('fs');
-    const dir = process.env.UPLOADS_PATH || path.join(__dirname, '..', 'uploads');
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    cb(null, dir);
-  },
-  filename: (req, file, cb) => cb(null, uuid() + path.extname(file.originalname))
-});
-const upload = multer({ storage });
+const storage = require('../services/storage');
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 router.get('/conversations', requireAuth, (req, res) => {
   const convs = db.prepare(`
@@ -122,14 +114,16 @@ router.post('/conversations', requireAuth, (req, res) => {
 });
 
 // POST /api/messages/:conversationId — Send a message
-router.post('/:conversationId', requireAuth, upload.single('attachment'), (req, res) => {
+router.post('/:conversationId', requireAuth, upload.single('attachment'), async (req, res) => {
   const conv = db.prepare('SELECT * FROM conversations WHERE id = ?').get(req.params.conversationId);
   if (!conv || (conv.user1Id !== req.user.id && conv.user2Id !== req.user.id)) {
     return res.status(403).json({ error: 'Access denied' });
   }
   const content = (req.body.content || '').toString().trim().slice(0, 4000);
   if (!content && !req.file) return res.status(400).json({ error: 'Message is empty' });
-  const attachmentUrl = req.file ? `/uploads/${req.file.filename}` : null;
+  let attachmentUrl = null;
+  try { attachmentUrl = await storage.save(req.file, 'chat', { disk: true }); }
+  catch (e) { return res.status(502).json({ error: "Your file couldn't be uploaded. Try again." }); }
   const id = 'msg_' + uuid();
   const now = new Date().toISOString();
 

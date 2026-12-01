@@ -18,7 +18,7 @@ const ProfilePage = {
 
   render() {
     const user = Auth.getCurrentUser();
-    if (!user) { setTimeout(() => Router.navigate('/login'), 0); return ''; }
+    if (!user) { setTimeout(() => Router.requireLogin(), 0); return ''; }
     const isStudent = user.role === 'tenant';
     const school = this.schoolOf(user);
     const st = this.status(user);
@@ -136,6 +136,7 @@ const ProfilePage = {
   },
 
   phoneState(user) {
+    if (!window.ROOMME_PHONE_CHECK) return user.phoneVerified ? '<span class="pf-phone-ok">✓ Verified number</span>' : '';
     if (!user.phone) return '<small class="pf-help">Add your number so you can verify it.</small>';
     if (user.phoneVerified) return '<span class="pf-phone-ok">✓ Verified number</span>';
     return `<span class="pf-phone-no">Not verified</span>

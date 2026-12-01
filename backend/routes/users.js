@@ -8,8 +8,8 @@ const { createNotification, notifyAdmins } = require('../services/notify');
 const { hasActiveTenancy } = require('../services/tenancy');
 const SMS = require('../services/sms');
 
-const storage = multer.memoryStorage();
-const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+const storage = require('../services/storage');
 
 function sanitizeUser(u) {
   const { passwordHash, otp, otpExpiry, phoneOtpHash, phoneOtpExpiry, phoneOtpTries, phoneOtpLog, ...safe } = u;
@@ -33,6 +33,8 @@ router.get('/me', requireAuth, (req, res) => {
 
 // POST /api/users/me/phone/send-code — text a 6-digit code to your saved number
 router.post('/me/phone/send-code', requireAuth, async (req, res) => {
+  // Texting codes costs money per SMS, so it's off unless PHONE_VERIFICATION=true
+  if (process.env.PHONE_VERIFICATION !== 'true') return res.status(404).json({ error: 'Phone verification is turned off' });
   const phone = SMS.normalizePH(req.user.phone);
   if (!phone) return res.status(400).json({ error: 'Save a PH mobile number first' });
   if (req.user.phoneVerified) return res.status(409).json({ error: 'Your number is already verified' });
@@ -119,10 +121,12 @@ router.put('/me', requireAuth, (req, res) => {
 });
 
 // POST /api/users/me/photo
-router.post('/me/photo', requireAuth, upload.single('photo'), (req, res) => {
+router.post('/me/photo', requireAuth, upload.single('photo'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   if (!/^image\/(jpeg|png|webp)$/.test(req.file.mimetype)) return res.status(400).json({ error: 'Use a JPG, PNG or WebP photo' });
-  const url = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
+  let url;
+  try { url = await storage.save(req.file, 'profiles'); }
+  catch (e) { return res.status(502).json({ error: "Your photo couldn't be uploaded. Try again." }); }
   db.prepare('UPDATE users SET photo = ? WHERE id = ?').run(url, req.user.id);
   res.json({ success: true, photo: url });
 });

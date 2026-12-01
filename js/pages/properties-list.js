@@ -37,7 +37,7 @@ const PropertiesListPage = {
         ${!isLoggedIn ? `
           <div class="guest-note">
             <span>Log in to see every room and the map, and to message landlords and apply.</span>
-            <button class="btn btn-secondary btn-sm" onclick="Router.navigate('/login')">Log in</button>
+            <button class="btn btn-secondary btn-sm" onclick="Router.requireLogin()">Log in</button>
           </div>` : ''}
 
         <div class="filter-bar">
@@ -85,7 +85,7 @@ const PropertiesListPage = {
         <h2>Log in to see more rooms</h2>
         <p>Log in to see every room near your campus, plus the map, and message landlords.</p>
         <div class="listing-gate-actions">
-          <button class="btn btn-primary" onclick="Router.navigate('/login')">Log in</button>
+          <button class="btn btn-primary" onclick="Router.requireLogin()">Log in</button>
           <button class="btn btn-secondary" onclick="Router.navigate('/register')">Create an account</button>
         </div>
       </div>`;
@@ -143,7 +143,7 @@ const PropertiesListPage = {
   toggleFav(btn, id) {
     if (!Auth.getCurrentUser()) {
       Toast.info('Log in to save rooms', 'Saved rooms stay on your account.');
-      Router.navigate('/login');
+      Router.requireLogin();
       return;
     }
     FavoritesPage.toggle(id);

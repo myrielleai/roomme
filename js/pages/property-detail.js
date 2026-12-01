@@ -38,7 +38,7 @@ const PropertyDetailPage = {
         </div>`;
 
     const primaryAction = isOwnListing ? '' :
-      !user ? `<button class="btn btn-primary" onclick="Router.navigate('/login')">Log in to apply</button>` :
+      !user ? `<button class="btn btn-primary" onclick="Router.requireLogin()">Log in to apply</button>` :
       user.role !== 'tenant' ? '' :
       hasApplied ? (myApp.status === 'Pending'
         ? `<div class="applied-note">You've applied. The landlord will reply in Messages.</div>
@@ -263,7 +263,7 @@ const PropertyDetailPage = {
   },
 
   messageLandlord(landlordId) {
-    if (!Auth.getCurrentUser()) { Router.navigate('/login'); return; }
+    if (!Auth.getCurrentUser()) { Router.requireLogin(); return; }
     MessagesPage.startConversation(landlordId);
   },
 
@@ -350,7 +350,7 @@ const PropertyDetailPage = {
 
   apply(propertyId) {
     const user = Auth.getCurrentUser();
-    if (!user) { Router.navigate('/login'); return; }
+    if (!user) { Router.requireLogin(); return; }
 
     const existing = APPLICATIONS_DATA.find(a => a.tenantId === user.id && a.propertyId === propertyId && ['Pending','Accepted','Approved','Moving Out'].includes(a.status));
     if (existing) {

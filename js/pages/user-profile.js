@@ -3,7 +3,7 @@
 const UserProfilePage = {
   async render(id) {
     const me = Auth.getCurrentUser();
-    if (!me) { setTimeout(() => Router.navigate('/login'), 0); return ''; }
+    if (!me) { setTimeout(() => Router.requireLogin(), 0); return ''; }
     let u;
     try { u = await API.get(`/users/${id}/profile`); }
     catch (e) {

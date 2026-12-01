@@ -10,6 +10,12 @@
     content="Pick your campus and see rooms near it in Metro Manila, with the walk to class for each one. Chat with landlords, apply and pay rent in one place." />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <!-- Installable app (PWA) -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="RoomMe" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="RoomMe" />
   <meta property="og:title" content="RoomMe: rooms you can walk to class from" />
@@ -206,6 +212,12 @@
   <script src="js/auth.js"></script>
   <script src="js/router.js"></script>
   <script src="js/app.js"></script>
+  <script>
+    // Offline support + "Install app" on phones (see sw.js)
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+    }
+  </script>
 </body>
 
 </html>

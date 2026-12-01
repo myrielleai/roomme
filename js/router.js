@@ -11,6 +11,28 @@ const Router = {
     window.location.hash = '#' + path;
   },
 
+  // Pages that need an account. Guests are sent to log in, then brought back.
+  PROTECTED: ['/dashboard', '/applications', '/messages', '/payments', '/maintenance', '/favorites',
+    '/profile', '/admin/', '/contract/', '/user/'],
+
+  needsLogin(hash) {
+    return this.PROTECTED.some(r => r.endsWith('/') ? hash.startsWith(r) : hash === r);
+  },
+
+  // Send a guest to log in and remember where to come back to
+  requireLogin(next) {
+    const back = next || window.location.hash.slice(1) || '/';
+    try { if (back !== '/login' && back !== '/register') sessionStorage.setItem('roomme_next', back); } catch (e) {}
+    this.navigate('/login');
+  },
+
+  // After logging in or signing up: go back to where they were, else the fallback
+  afterLogin(fallback = '/dashboard') {
+    let next = null;
+    try { next = sessionStorage.getItem('roomme_next'); sessionStorage.removeItem('roomme_next'); } catch (e) {}
+    this.navigate(next && !['/login', '/register', '/verify-email'].includes(next) ? next : fallback);
+  },
+
   refresh() {
     this.resolve();
   },
@@ -40,6 +62,10 @@ const Router = {
   },
 
   async _resolve(hash, content) {
+    if (!Auth.isAuthenticated() && this.needsLogin(hash)) {
+      this.requireLogin(hash);
+      return;
+    }
 
     let html = '';
     let pageObj = null;
@@ -181,7 +207,7 @@ const Router = {
   async getDashboard() {
     const user = Auth.getCurrentUser();
     if (!user) {
-      this.navigate('/login');
+      this.requireLogin('/dashboard');
       return '';
     }
     if (user.role === 'tenant') return StudentDashboard.render();

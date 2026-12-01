@@ -196,6 +196,7 @@ const LandingPage = {
       return;
     }
     if (unis.length) this.paint();
+    else if (!Geo.universities.length) this.paintError(navigator.onLine ? "Schools couldn't load. Try again." : "You're offline. Connect to the internet to see rooms.");
   },
 
   school() {

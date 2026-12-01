@@ -102,7 +102,7 @@ const VerifyEmailPage = {
       ['pendingEmail', 'devOtp', 'otpResendAt', 'signupDraft'].forEach(k => sessionStorage.removeItem(k));
       this._email = null;
       Toast.success('You\'re in', `Welcome to RoomMe, ${result.user.fullName.split(' ')[0]}!`);
-      Router.navigate(result.user.role === 'landlord' ? '/profile' : '/dashboard');
+      Router.afterLogin(result.user.role === 'landlord' ? '/profile' : '/dashboard');
     } else {
       err.innerHTML = escapeHtml(result.message) + (/already verified/i.test(result.message) ? ' <a href="#/login">Log in</a>' : '');
       err.hidden = false;

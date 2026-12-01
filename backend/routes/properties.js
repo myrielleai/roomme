@@ -6,6 +6,7 @@ const db = require('../database');
 const requireAuth = require('../middleware/auth');
 const { optionalAuth } = require('../middleware/auth');
 const geo = require('../services/geo');
+const storage = require('../services/storage');
 const { notifyAdmins, createNotification } = require('../services/notify');
 
 // Accept a pin only if it's a real coordinate inside the Philippines' rough bounding box
@@ -16,8 +17,7 @@ function validCoords(lat, lng) {
   return { lat, lng };
 }
 
-const storage = multer.memoryStorage();
-const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 function parseProperty(p) {
   if (!p) return null;
@@ -127,7 +127,7 @@ router.get('/:id', optionalAuth, (req, res) => {
 });
 
 // POST /api/properties — Landlord creates listing
-router.post('/', requireAuth, upload.fields([{ name: 'photos', maxCount: 5 }, { name: 'certificate', maxCount: 1 }]), (req, res) => {
+router.post('/', requireAuth, upload.fields([{ name: 'photos', maxCount: 5 }, { name: 'certificate', maxCount: 1 }]), async (req, res) => {
   if (req.user.role !== 'landlord' && req.user.role !== 'admin') {
     return res.status(403).json({ error: 'Only landlords can create listings' });
   }
@@ -137,7 +137,10 @@ router.post('/', requireAuth, upload.fields([{ name: 'photos', maxCount: 5 }, { 
   const pin = validCoords(req.body.lat, req.body.lng);
   const leaseTerms = parseTerms(req.body.leaseTerms);
   if (!leaseTerms) return res.status(400).json({ error: 'Offer at least one lease term: 6 months or 1 year' });
-  const uploadedPhotos = (req.files.photos || []).map(f => `data:${f.mimetype};base64,${f.buffer.toString('base64')}`);
+  let uploadedPhotos;
+  try { uploadedPhotos = await storage.saveAll(req.files.photos, 'rooms'); }
+  catch (e) { return res.status(502).json({ error: "Your photos couldn't be uploaded. Try again." }); }
+  // The land title / permit stays private in the database (only the owner and admins see it)
   const certificateFile = req.files.certificate ? req.files.certificate[0] : null;
   const certificateUrl = certificateFile ? `data:${certificateFile.mimetype};base64,${certificateFile.buffer.toString('base64')}` : null;
 
@@ -238,11 +241,13 @@ router.put('/:id/moderation', requireAuth, (req, res) => {
 });
 
 // POST /api/properties/:id/photos — Upload additional photos
-router.post('/:id/photos', requireAuth, upload.array('photos', 5), (req, res) => {
+router.post('/:id/photos', requireAuth, upload.array('photos', 5), async (req, res) => {
   const p = db.prepare('SELECT * FROM properties WHERE id = ?').get(req.params.id);
   if (!p || (req.user.role !== 'admin' && p.landlordId !== req.user.id)) return res.status(403).json({ error: 'Forbidden' });
   const existing = JSON.parse(p.photos || '[]');
-  const newPhotos = (req.files || []).map(f => `data:${f.mimetype};base64,${f.buffer.toString('base64')}`);
+  let newPhotos;
+  try { newPhotos = await storage.saveAll(req.files, 'rooms'); }
+  catch (e) { return res.status(502).json({ error: "Your photos couldn't be uploaded. Try again." }); }
   const all = [...existing, ...newPhotos];
   db.prepare('UPDATE properties SET photos = ? WHERE id = ?').run(JSON.stringify(all), req.params.id);
   res.json({ photos: all });

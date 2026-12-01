@@ -28,7 +28,7 @@ async function main() {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out);
 
-  for (const item of ['index.html', 'css', 'js', 'img', 'favicon.svg', 'og.png', 'apple-touch-icon.png']) {
+  for (const item of ['index.html', 'css', 'js', 'img', 'favicon.svg', 'og.png', 'apple-touch-icon.png', 'manifest.webmanifest', 'sw.js']) {
     const from = path.join(root, item);
     if (fs.existsSync(from)) fs.cpSync(from, path.join(out, item), { recursive: true });
   }
@@ -43,7 +43,7 @@ async function main() {
   const mapKey = (process.env.CARTO_BASEMAP_KEY || '').trim();
   fs.writeFileSync(
     path.join(out, 'js', 'config.js'),
-    `// Generated at build time\nwindow.ROOMME_API_URL = ${JSON.stringify(apiUrl)};\nwindow.ROOMME_MAP_KEY = ${JSON.stringify(mapKey)};\n`
+    `// Generated at build time\nwindow.ROOMME_API_URL = ${JSON.stringify(apiUrl)};\nwindow.ROOMME_MAP_KEY = ${JSON.stringify(mapKey)};\nwindow.ROOMME_PHONE_CHECK = ${process.env.PHONE_VERIFICATION === 'true'};\n`
   );
 
   // Snapshot of the public listings, so the homepage paints instantly even while

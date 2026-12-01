@@ -5,7 +5,7 @@ const FavoritesPage = {
     const user = Auth.getCurrentUser();
     if (!user) {
       Toast.info('Login Required', 'Please log in to save favorites');
-      Router.navigate('/login');
+      Router.requireLogin();
       return;
     }
     const idx = FAVORITES_DATA.findIndex(f => f.userId === user.id && f.propertyId === propertyId);

@@ -47,7 +47,7 @@ const LoginPage = {
     const result = await Auth.login(email, password);
     if (result.success) {
       Toast.success('Welcome Back!', `Signed in as ${result.user.fullName}`);
-      Router.navigate('/dashboard');
+      Router.afterLogin('/dashboard');
     } else if (result.requiresVerification) {
       // Signed up but never entered the email code: send a fresh one and finish here
       let demo = null, wait = 60;
@@ -141,7 +141,7 @@ const LoginPage = {
     const result = await Auth.login(creds.email, creds.password);
     if (result.success) {
       Toast.success('Welcome!', `Signed in as ${result.user.fullName} (${role})`);
-      Router.navigate('/dashboard');
+      Router.afterLogin('/dashboard');
     } else {
       Toast.error("Couldn't sign in", result.message);
     }

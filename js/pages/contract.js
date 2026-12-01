@@ -5,7 +5,7 @@ const ContractPage = {
 
   async render(appId) {
     const user = Auth.getCurrentUser();
-    if (!user) { setTimeout(() => Router.navigate('/login'), 0); return ''; }
+    if (!user) { setTimeout(() => Router.requireLogin(), 0); return ''; }
     let c;
     try { c = await API.get(`/applications/${appId}/contract`); }
     catch (e) {

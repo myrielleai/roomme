@@ -7,6 +7,21 @@ if (!process.env.JWT_SECRET) {
   process.env.JWT_SECRET = 'roomme_dev_only_secret';
 }
 const express = require('express');
+
+// Express 4 doesn't catch errors thrown inside async route handlers: one bad request would
+// crash the whole server. Send those errors to the error handler at the bottom instead.
+{
+  const Layer = require('express/lib/router/layer');
+  const original = Layer.prototype.handle_request;
+  Layer.prototype.handle_request = function (req, res, next) {
+    const fn = this.handle;
+    if (fn.length > 3) return original.call(this, req, res, next); // error handlers
+    try {
+      const out = fn(req, res, next);
+      if (out && typeof out.catch === 'function') out.catch(next);
+    } catch (err) { next(err); }
+  };
+}
 const cors = require('cors');
 const path = require('path');
 const http = require('http');

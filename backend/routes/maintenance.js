@@ -6,8 +6,8 @@ const db = require('../database');
 const requireAuth = require('../middleware/auth');
 const { createNotification, notifyAdmins } = require('../services/notify');
 
-const storage = multer.memoryStorage();
-const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+const storage = require('../services/storage');
 
 // GET /api/maintenance
 router.get('/', requireAuth, (req, res) => {
@@ -31,19 +31,21 @@ router.get('/', requireAuth, (req, res) => {
 });
 
 // POST /api/maintenance — Tenant creates request
-router.post('/', requireAuth, upload.array('photos', 4), (req, res) => {
+router.post('/', requireAuth, upload.array('photos', 4), async (req, res) => {
   if (req.user.role !== 'tenant') return res.status(403).json({ error: 'Only tenants can submit requests' });
   const { propertyId, category, title, description, priority } = req.body;
   if (!title || !propertyId) return res.status(400).json({ error: 'Add a short title for the problem' });
   const renting = db.prepare("SELECT id FROM applications WHERE tenantId = ? AND propertyId = ? AND status = 'Approved'").get(req.user.id, propertyId);
   if (!renting) return res.status(403).json({ error: 'You can only report problems for a room you rent' });
-  const photoUrls = (req.files || []).map(f => `data:${f.mimetype};base64,${f.buffer.toString('base64')}`);
+  let photoUrls;
+  try { photoUrls = await storage.saveAll(req.files, 'repairs'); }
+  catch (e) { return res.status(502).json({ error: "Your photos couldn't be uploaded. Try again." }); }
   const id = 'maint_' + uuid();
   const now = new Date().toISOString();
   const timeline = JSON.stringify([{ action: 'Submitted', by: req.user.fullName, date: now.split('T')[0], note: description }]);
 
   db.prepare(`INSERT INTO maintenance VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-    id, req.user.id, propertyId, category, title, description, priority || 'Medium',
+    id, req.user.id, propertyId, category || 'Other', title, description || '', priority || 'Medium',
     'Pending', JSON.stringify(photoUrls), timeline, now, now);
 
   // Notify landlord
@@ -99,7 +101,7 @@ router.put('/:id', requireAuth, (req, res) => {
 });
 
 // PUT /api/maintenance/:id/photos — Tenant or Landlord adds update photos
-router.put('/:id/photos', requireAuth, upload.array('photos', 4), (req, res) => {
+router.put('/:id/photos', requireAuth, upload.array('photos', 4), async (req, res) => {
   const item = db.prepare('SELECT * FROM maintenance WHERE id = ?').get(req.params.id);
   if (!item) return res.status(404).json({ error: 'Not found' });
   const prop = db.prepare('SELECT landlordId FROM properties WHERE id = ?').get(item.propertyId);
@@ -108,7 +110,9 @@ router.put('/:id/photos', requireAuth, upload.array('photos', 4), (req, res) => 
   }
 
   const existing = JSON.parse(item.photos || '[]');
-  const newPhotos = (req.files || []).map(f => `data:${f.mimetype};base64,${f.buffer.toString('base64')}`);
+  let newPhotos;
+  try { newPhotos = await storage.saveAll(req.files, 'repairs'); }
+  catch (e) { return res.status(502).json({ error: "Your photos couldn't be uploaded. Try again." }); }
   const all = [...existing, ...newPhotos];
   const now = new Date().toISOString();
 
