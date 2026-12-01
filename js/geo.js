@@ -145,6 +145,11 @@ const Geo = {
     return L.divIcon({ className: '', html: `<div class="${cls}"><span style="transform:rotate(45deg);display:block">${inner}</span></div>`, iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -34] });
   },
 
+  // Small dot for the other campuses on overview maps
+  campusDot() {
+    return L.divIcon({ className: '', html: '<div class="rm-campus-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
+  },
+
   pricePin(price) {
     const label = price >= 1000 ? '₱' + Math.round(price / 1000) + 'k' : '₱' + price;
     return L.divIcon({ className: '', html: `<div class="rm-price-pin">${label}</div>`, iconSize: [56, 28], iconAnchor: [28, 28], popupAnchor: [0, -26] });

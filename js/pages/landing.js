@@ -524,21 +524,42 @@ const LandingPage = {
     }
     if (!Geo.available()) return;
     // Repaints happen when live data replaces the snapshot; skip the map if nothing on it changed
-    const key = target.id + '|' + near.slice(0, 8).map(x => x.p.id + x.p.price).join(',');
+    const key = (school ? school.id : 'all') + '|' + Geo.universities.length + '|' + near.slice(0, 8).map(x => x.p.id + x.p.price).join(',');
     if (this.map && this._mapKey === key && el.contains(this.map.getContainer())) return;
     if (this.map) { this.map.stop(); this.map.remove(); this.map = null; }
     this._mapKey = key;
     const map = Geo.createMap(el, { center: [target.lat, target.lng], zoom: 15 });
     if (!map) return;
     this.map = map;
-    map.dragging.disable(); map.touchZoom.disable(); map.doubleClickZoom.disable(); map.boxZoom.disable(); map.keyboard.disable(); map.scrollWheelZoom.disable();
+    // Drag and pinch to explore; the mouse wheel stays off so scrolling the page never gets stuck on the map
+    map.boxZoom.disable(); map.scrollWheelZoom.disable();
+
+    // Every campus on RoomMe gets a small pin; tap one to pick it. The picked one gets the big pin.
+    const campuses = Geo.universities.filter(u => typeof u.lat === 'number' && typeof u.lng === 'number');
+    campuses.forEach(u => {
+      if (school && u.id === school.id) return;
+      L.marker([u.lat, u.lng], { icon: Geo.campusDot(), keyboard: false, title: u.name })
+        .bindTooltip(escapeHtml(u.short || u.name), { direction: 'top', offset: [0, -8], className: 'rm-campus-tip' })
+        .on('click', () => this.pick(u.id))
+        .addTo(map);
+    });
+
+    // No school picked yet: show all the campuses
+    if (!school) {
+      const all = campuses.map(u => [u.lat, u.lng]);
+      if (all.length > 1) map.fitBounds(all, { padding: [30, 30], maxZoom: 15, animate: false });
+      return;
+    }
+
     const bounds = [[target.lat, target.lng]];
     near.slice(0, 8).forEach(({ p }, i) => {
       L.marker([p.lat, p.lng], { icon: Geo.pricePin(p.price), keyboard: false }).addTo(map)
         .on('click', () => Router.navigate('/property/' + p.id));
       if (i < 4) bounds.push([p.lat, p.lng]);
     });
-    L.marker([target.lat, target.lng], { icon: Geo.pin('school'), zIndexOffset: 1000, keyboard: false }).addTo(map);
+    L.marker([target.lat, target.lng], { icon: Geo.pin('school'), zIndexOffset: 1000, keyboard: false })
+      .bindTooltip(escapeHtml(target.short || target.name), { permanent: true, direction: 'top', offset: [0, -36], className: 'rm-campus-tip' })
+      .addTo(map);
     map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16, animate: false });
   },
 

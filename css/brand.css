@@ -107,6 +107,9 @@ h2, h3 { font-stretch: 85%; font-weight: 800; letter-spacing: -0.01em; }
 .rm-price-pin.hot, .rm-price-pin:hover { background: var(--yellow); color: var(--ink); transform: scale(1.1); }
 .rm-pin { background: var(--blue); border-color: var(--ink); }
 .rm-pin-school { background: var(--red); }
+.rm-campus-dot { width: 16px; height: 16px; border-radius: 50%; background: var(--red); border: 3px solid #fff; box-shadow: 0 0 0 1.5px var(--ink), 0 2px 6px rgba(0,0,0,.25); cursor: pointer; transition: transform .15s; }
+.rm-campus-dot:hover { transform: scale(1.25); }
+.leaflet-tooltip.rm-campus-tip { font-weight: 800; font-size: .8rem; padding: 2px 8px; border: 1.5px solid var(--ink); border-radius: 6px; color: var(--ink); box-shadow: none; }
 .rm-map, .listings-map, .lp-walk-map { border: 2px solid var(--ink); }
 
 /* ─── Chat ───────────────────────────────────────────────────────────────── */
@@ -721,7 +724,8 @@ a.lb-name:hover { text-decoration: underline; }
 /* School logo marquee just below the yellow "Where do you study?" block */
 .lp-logos:empty { display: none; }
 .lp-logos { padding: 28px 0 4px; }
-.lp-logos-label { text-align: center; font-stretch: 75%; font-weight: 850; text-transform: uppercase; letter-spacing: 0.02em; font-size: 1.15rem; color: var(--ink); margin: 0 0 14px; }
+.lp-logos-label { text-align: left; font-stretch: 75%; font-weight: 850; text-transform: uppercase; letter-spacing: 0.02em; font-size: 1.15rem; color: var(--ink); max-width: 1280px; margin: 0 auto 14px; padding: 0 32px; box-sizing: border-box; }
+@media (max-width: 640px) { .lp-logos-label { padding: 0 18px; } }
 .lp-marquee {
   overflow: hidden; padding: 6px 0 8px;
   -webkit-mask-image: linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
