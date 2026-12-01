@@ -189,24 +189,46 @@ const MessagesPage = {
     this._typingSent = false;
   },
 
+  // People you can start a chat with: your landlords and saved rooms' landlords (students),
+  // your applicants and tenants (landlords). Never a list of everyone on RoomMe.
+  contacts(user) {
+    const ids = new Map(); // id -> reason
+    const add = (id, why) => { if (id && id !== user.id && !ids.has(id)) ids.set(id, why); };
+    if (user.role === 'tenant') {
+      APPLICATIONS_DATA.filter(a => a.tenantId === user.id).forEach(a => {
+        const p = PROPERTIES_DATA.find(x => x.id === a.propertyId);
+        add(a.landlordId, p ? `Landlord of ${p.title}` : 'Your landlord');
+      });
+      const saved = typeof FavoritesPage !== 'undefined' ? (FavoritesPage.getUserFavorites() || []).filter(Boolean) : [];
+      saved.forEach(p => add(p.landlordId, `Landlord of ${p.title} (saved)`));
+    } else if (user.role === 'landlord') {
+      APPLICATIONS_DATA.filter(a => a.landlordId === user.id).forEach(a => {
+        const p = PROPERTIES_DATA.find(x => x.id === a.propertyId);
+        const live = ['Approved', 'Moving Out'].includes(a.status);
+        add(a.tenantId, `${live ? 'Tenant' : 'Applied'}${p ? ` · ${p.title}` : ''}`);
+      });
+    } else if (user.role === 'admin') {
+      USERS_DATA.filter(u => u.role !== 'admin').forEach(u => add(u.id, u.role === 'landlord' ? 'Landlord' : 'Student'));
+    }
+    return [...ids].map(([id, why]) => ({ u: USERS_DATA.find(x => x.id === id), why }))
+      .filter(x => x.u && !x.u.deactivated && !x.u.banned);
+  },
+
   showNewConversationModal() {
     const user = Auth.getCurrentUser();
-    const users = USERS_DATA.filter(u => u.id !== user.id && u.role !== 'admin');
+    const list = this.contacts(user);
+    const empty = user.role === 'landlord'
+      ? '<p>Students show up here once they apply to one of your rooms.</p>'
+      : `<p>To message a landlord, open one of their rooms and tap <strong>Message</strong>.</p>
+         <button class="btn btn-primary btn-sm" onclick="Modal.close();Router.navigate('/properties')">Find a room</button>`;
     Modal.show('New message', `
-      <div style="display:flex;flex-direction:column;gap:var(--space-3)">
-        <p style="color:var(--text-secondary);font-size:var(--font-sm)">Select a user to start a conversation with:</p>
-        ${users.map(u => `
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:var(--space-3);background:var(--bg-glass);border-radius:var(--radius-md);cursor:pointer;border:1px solid var(--border-color)" onclick="MessagesPage.startConversation('${u.id}')">
-            <div style="display:flex;align-items:center;gap:var(--space-3)">
-              <div style="width:36px;height:36px;border-radius:50%;background:var(--gradient-primary);display:flex;align-items:center;justify-content:center;font-weight:700;color:white;font-size:var(--font-xs)">${escapeHtml(u.avatar)}</div>
-              <div>
-                <div style="font-weight:600;font-size:var(--font-sm)">${escapeHtml(u.fullName)} ${Realtime.isOnline(u.id) ? '<span style="color:var(--accent-primary);font-size:10px">● online</span>' : ''}</div>
-                <div style="font-size:var(--font-xs);color:var(--text-muted)">${u.role.charAt(0).toUpperCase() + u.role.slice(1)} ${u.university ? '• ' + escapeHtml(u.university) : ''}</div>
-              </div>
-            </div>
-            <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();MessagesPage.startConversation('${u.id}')">Message</button>
-          </div>
-        `).join('')}
+      <div style="display:flex;flex-direction:column;gap:10px">
+        ${list.length ? list.map(({ u, why }) => `
+          <button type="button" class="msg-contact" onclick="MessagesPage.startConversation('${u.id}')">
+            <span class="msg-contact-avatar">${escapeHtml(u.avatar || u.fullName.split(' ').map(w => w[0]).slice(0, 2).join(''))}</span>
+            <span class="msg-contact-main"><strong>${escapeHtml(u.fullName)}</strong><span>${escapeHtml(why)}</span></span>
+            <span class="msg-contact-go">Message</span>
+          </button>`).join('') : `<div class="msg-contact-empty">${empty}</div>`}
       </div>
     `);
   },
@@ -219,7 +241,7 @@ const MessagesPage = {
       Router.navigate('/messages');
       Router.refresh();
     } catch (e) {
-      Toast.error('Error', 'Failed to start conversation');
+      Toast.error("Can't message them", e.message || 'Try again in a moment.');
     }
   },
 

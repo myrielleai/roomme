@@ -82,10 +82,26 @@ router.get('/:conversationId', requireAuth, (req, res) => {
 });
 
 // POST /api/messages/conversations — Start or get existing conversation
+// Who may start a new chat with whom (an existing chat can always continue):
+//  • admins can message anyone, and anyone can message an admin (support)
+//  • students can message landlords who have a room on RoomMe
+//  • landlords can message students who applied to or rent one of their rooms
+//  • nobody else, so people can't browse or cold-message other students
+function canStartChat(me, other) {
+  if (me.role === 'admin' || other.role === 'admin') return true;
+  if (me.role === 'tenant' && other.role === 'landlord') {
+    return !!db.prepare('SELECT 1 FROM properties WHERE landlordId = ? AND COALESCE(deleted,0) = 0 AND COALESCE(hiddenByAdmin,0) = 0 LIMIT 1').get(other.id);
+  }
+  if (me.role === 'landlord' && other.role === 'tenant') {
+    return !!db.prepare('SELECT 1 FROM applications WHERE landlordId = ? AND tenantId = ? LIMIT 1').get(me.id, other.id);
+  }
+  return false;
+}
+
 router.post('/conversations', requireAuth, (req, res) => {
   const { otherUserId } = req.body;
   if (!otherUserId || otherUserId === req.user.id) return res.status(400).json({ error: 'Invalid recipient' });
-  const other = db.prepare('SELECT id, deactivated, banned FROM users WHERE id = ?').get(otherUserId);
+  const other = db.prepare('SELECT id, role, deactivated, banned FROM users WHERE id = ?').get(otherUserId);
   if (!other || other.deactivated || other.banned) return res.status(404).json({ error: 'User not found' });
   const existing = db.prepare(`
     SELECT * FROM conversations
@@ -93,6 +109,11 @@ router.post('/conversations', requireAuth, (req, res) => {
   `).get(req.user.id, otherUserId, otherUserId, req.user.id);
 
   if (existing) return res.json({ conversationId: existing.id, created: false });
+  if (!canStartChat(req.user, other)) {
+    return res.status(403).json({ error: req.user.role === 'landlord'
+      ? 'You can message students who applied to or rent one of your rooms.'
+      : 'You can message a landlord from one of their rooms.' });
+  }
 
   const id = 'conv_' + uuid();
   const now = new Date().toISOString();
