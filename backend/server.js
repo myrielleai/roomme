@@ -63,7 +63,12 @@ app.use('/uploads', express.static(uploadsPath));
 app.use(express.static(path.join(__dirname, '..')));
 
 // Health check (Render uses it; also handy for uptime pings)
-app.get('/api/health', (req, res) => res.json({ ok: true }));
+// `email` says which email service is active ('brevo', 'resend', 'smtp' or null), never any keys
+app.get('/api/health', (req, res) => res.json({
+  ok: true,
+  email: require('./services/email').provider(),
+  emailFrom: (process.env.EMAIL_FROM || '').replace(/^[^<]*<?\s*[^@]*@/, '…@').replace(/>$/, ''),
+}));
 
 // Public settings the website needs before anyone logs in
 app.get('/api/config', (req, res) => res.json({
