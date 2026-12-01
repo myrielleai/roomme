@@ -68,6 +68,7 @@ const RegisterPage = {
               <span>I agree to RoomMe's Terms of Service and Privacy Policy, and I'm at least 18 or have my parent's permission.</span>
             </label>
 
+            <div id="su-human" class="human-check"></div>
             <p class="su-error" id="su-error" role="alert" hidden></p>
             <button type="submit" class="btn btn-primary btn-lg w-full" id="su-submit">Create account</button>
           </form>
@@ -110,6 +111,7 @@ const RegisterPage = {
   },
 
   afterRender() {
+    Human.mount('su-human');
     // School list may still be loading on a first visit
     if (!Geo.universities.length) {
       Geo.load().then(() => {
@@ -181,15 +183,18 @@ const RegisterPage = {
     if (!pw.len) return this.showError('Use a password with at least 8 characters.', 'reg-password');
     if (!pw.same) return this.showError("The two passwords don't match.", 'reg-confirm');
     if (!document.getElementById('reg-agree').checked) return this.showError('Please agree to the terms to continue.', 'reg-agree');
+    if (!Human.ready('su-human')) return this.showError("Hold on a second, we're checking you're not a robot.");
+    data.turnstileToken = Human.token('su-human');
 
     const btn = document.getElementById('su-submit');
     btn.disabled = true; btn.textContent = 'Creating your account…';
     document.getElementById('su-error').hidden = true;
 
-    const { password, ...draft } = data;
+    const { password, turnstileToken, ...draft } = data;
     sessionStorage.setItem('signupDraft', JSON.stringify(draft));
 
     const result = await Auth.register(data);
+    Human.reset('su-human');
     if (result.success) {
       VerifyEmailPage.start(result.email, result.otp);
     } else {

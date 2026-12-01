@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { sendOtpEmail, provider } = require('../services/email');
 const { notifyAdmins } = require('../services/notify');
 const SMS = require('../services/sms');
+const { requireHuman } = require('../services/turnstile');
 
 const CODE_MINUTES = 15;
 const RESEND_WAIT_SECONDS = 60;
@@ -52,7 +53,7 @@ async function deliverOtp(email, otp, purpose, okMessage) {
 }
 
 // POST /api/auth/register
-router.post('/register', async (req, res) => {
+router.post('/register', requireHuman, async (req, res) => {
   let { fullName, email, password, role, phone, university, yearLevel } = req.body;
   if (!fullName || !email || !password || !role) {
     return res.status(400).json({ error: 'Missing required fields' });
@@ -125,7 +126,7 @@ router.post('/verify-email', (req, res) => {
 });
 
 // POST /api/auth/login
-router.post('/login', (req, res) => {
+router.post('/login', requireHuman, (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   const { password } = req.body;
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
@@ -158,7 +159,7 @@ router.post('/resend-otp', async (req, res) => {
 });
 
 // POST /api/auth/forgot-password
-router.post('/forgot-password', async (req, res) => {
+router.post('/forgot-password', requireHuman, async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   if (!email) return res.status(400).json({ error: 'Enter your email' });
   const user = db.prepare('SELECT id, otpExpiry FROM users WHERE email = ? AND deactivated IS NOT 1').get(email);

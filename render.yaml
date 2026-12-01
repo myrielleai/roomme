@@ -42,5 +42,9 @@ services:
         sync: false
       - key: CLOUDINARY_URL
         sync: false
+      - key: TURNSTILE_SITE_KEY
+        sync: false
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
       - key: GEOCODER_USER_AGENT
         value: RoomMe/1.0 (portfolio project)

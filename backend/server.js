@@ -70,6 +70,7 @@ app.get('/api/config', (req, res) => res.json({
   serviceFee: require('./services/fee').amount(),
   serviceFeePayTo: require('./services/fee').payTo(),
   demoLogins: process.env.DEMO_LOGINS !== 'false', // one-click student/landlord demo buttons
+  turnstileSiteKey: process.env.TURNSTILE_SECRET_KEY ? (process.env.TURNSTILE_SITE_KEY || '') : '', // bot check (Cloudflare)
 }));
 
 // ─── API Routes ────────────────────────────────────────────────────────────

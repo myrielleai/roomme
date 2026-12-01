@@ -20,6 +20,8 @@ const LoginPage = {
               </div>
               <input type="password" class="form-input" id="login-password" autocomplete="current-password" required />
             </div>
+            <div id="login-human" class="human-check"></div>
+            <p class="su-error" id="login-error" role="alert" hidden></p>
             <button type="submit" class="btn btn-primary btn-lg w-full" id="login-btn">Log in</button>
             <div id="demo-logins" hidden>
               <div class="auth-divider">or try a demo account</div>
@@ -44,7 +46,13 @@ const LoginPage = {
     btn.disabled = true;
     btn.textContent = 'Logging in…';
 
-    const result = await Auth.login(email, password);
+    if (!Human.ready('login-human')) {
+      this.loginError("Hold on a second, we're checking you're not a robot.");
+      btn.disabled = false; btn.textContent = 'Log in';
+      return;
+    }
+    const result = await Auth.login(email, password, Human.token('login-human'));
+    Human.reset('login-human');
     if (result.success) {
       Toast.success('Welcome Back!', `Signed in as ${result.user.fullName}`);
       Router.afterLogin('/dashboard');
@@ -70,21 +78,30 @@ const LoginPage = {
         <p style="color:var(--ink-2)">Enter your account email. We'll send a 6-digit code to reset your password.</p>
         <div class="form-group"><label class="form-label" for="fp-email">Email</label>
           <input class="form-input" id="fp-email" type="email" autocomplete="email" required value="${escapeHtml(typed)}" /></div>
+        <div id="fp-human" class="human-check"></div>
         <p class="su-error" id="fp-error" role="alert" hidden></p>
         <button class="btn btn-primary w-full" id="fp-send" type="submit">Send code</button>
       </form>`);
+    Human.mount('fp-human');
   },
 
   async sendReset(e) {
     e.preventDefault();
     const email = document.getElementById('fp-email').value.trim().toLowerCase();
     const btn = document.getElementById('fp-send');
+    if (!Human.ready('fp-human')) {
+      const box = document.getElementById('fp-error');
+      box.textContent = "Hold on a second, we're checking you're not a robot."; box.hidden = false;
+      return;
+    }
     btn.disabled = true; btn.textContent = 'Sending…';
     try {
-      const r = await API.post('/auth/forgot-password', { email });
+      const r = await API.post('/auth/forgot-password', { email, turnstileToken: Human.token('fp-human') });
+      Human.reset('fp-human');
       this.resetStep(email, r.otp);
     } catch (err) {
       const box = document.getElementById('fp-error');
+      Human.reset('fp-human');
       box.textContent = err.message; box.hidden = false;
       btn.disabled = false; btn.textContent = 'Send code';
     }
@@ -123,8 +140,14 @@ const LoginPage = {
     }
   },
 
+  loginError(msg) {
+    const box = document.getElementById('login-error');
+    if (box) { box.textContent = msg; box.hidden = !msg; }
+  },
+
   // Show the demo buttons only if this server allows them (DEMO_LOGINS env)
   afterRender() {
+    Human.mount('login-human');
     API.get('/config').then(cfg => {
       const box = document.getElementById('demo-logins');
       if (box && cfg && cfg.demoLogins) box.hidden = false;
@@ -138,7 +161,9 @@ const LoginPage = {
     };
     const creds = demoUsers[role];
     if (!creds) return;
-    const result = await Auth.login(creds.email, creds.password);
+    if (!Human.ready('login-human')) { this.loginError("Hold on a second, we're checking you're not a robot."); return; }
+    const result = await Auth.login(creds.email, creds.password, Human.token('login-human'));
+    Human.reset('login-human');
     if (result.success) {
       Toast.success('Welcome!', `Signed in as ${result.user.fullName} (${role})`);
       Router.afterLogin('/dashboard');

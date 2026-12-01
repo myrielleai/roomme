@@ -14,9 +14,9 @@ const Auth = {
     return this._currentUser;
   },
 
-  async login(email, password) {
+  async login(email, password, turnstileToken) {
     try {
-      const data = await API.post('/auth/login', { email, password });
+      const data = await API.post('/auth/login', { email, password, turnstileToken });
       API.setToken(data.token);
       this._currentUser = data.user;
       localStorage.setItem('roomme_user_data', JSON.stringify(data.user));
