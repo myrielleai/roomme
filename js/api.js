@@ -42,7 +42,9 @@ const API = {
           API.clearToken();
           setTimeout(() => { Auth.logout(); Toast.error('Account suspended', data.error); }, 0);
         }
-        throw new Error(data.error || 'Request failed');
+        const err = new Error(data.error || 'Request failed');
+        err.status = res.status; err.data = data;
+        throw err;
       }
       return data;
     } catch (e) {

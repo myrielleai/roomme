@@ -27,16 +27,16 @@ const PropertiesListPage = {
           </div>
           <div style="display:flex;gap:10px;align-items:center">
             ${isLandlord ? '<button class="btn btn-primary" onclick="LandlordDashboard.showAddPropertyModal()">Add a listing</button>' : ''}
-            <div class="view-switch" role="group" aria-label="Layout">
-              <button aria-pressed="${this.viewMode === 'split'}" onclick="PropertiesListPage.setView('split')">List and map</button>
+            ${isLoggedIn ? `<div class="view-switch" role="group" aria-label="Layout">
+              <button aria-pressed="${this.mode() === 'split'}" onclick="PropertiesListPage.setView('split')">List and map</button>
               <button aria-pressed="${this.viewMode === 'grid'}" onclick="PropertiesListPage.setView('grid')">Grid</button>
-            </div>
+            </div>` : ''}
           </div>
         </div>
 
         ${!isLoggedIn ? `
           <div class="guest-note">
-            <span>Log in to see exact addresses, message landlords and apply.</span>
+            <span>Log in to see every room and the map, and to message landlords and apply.</span>
             <button class="btn btn-secondary btn-sm" onclick="Router.navigate('/login')">Log in</button>
           </div>` : ''}
 
@@ -61,12 +61,34 @@ const PropertiesListPage = {
           </select>
         </div>
 
-        <div class="listings-body ${this.viewMode === 'split' ? 'split' : ''}">
+        <div class="listings-body ${this.mode() === 'split' ? 'split' : ''}">
           <div class="listing-grid" id="properties-results-grid">${this.renderCards(properties)}</div>
-          ${this.viewMode === 'split' ? '<div class="listings-map"><div id="properties-map" class="rm-map"></div></div>' : ''}
+          ${this.mode() === 'split' ? '<div class="listings-map"><div id="properties-map" class="rm-map"></div></div>' : ''}
         </div>
+        <div id="properties-gate">${this.gateHtml(properties.length)}</div>
       </div>
     `;
+  },
+
+  GUEST_LIMIT: 6,
+
+  // Guests don't get the map, only the grid
+  mode() {
+    return Auth.getCurrentUser() ? this.viewMode : 'grid';
+  },
+
+  // Shown under the first rooms for guests
+  gateHtml(total) {
+    if (Auth.getCurrentUser() || total <= this.GUEST_LIMIT) return '';
+    return `
+      <div class="listing-gate">
+        <h2>Log in to see more rooms</h2>
+        <p>Log in to see every room near your campus, plus the map, and message landlords.</p>
+        <div class="listing-gate-actions">
+          <button class="btn btn-primary" onclick="Router.navigate('/login')">Log in</button>
+          <button class="btn btn-secondary" onclick="Router.navigate('/register')">Create an account</button>
+        </div>
+      </div>`;
   },
 
   currentSort() {
@@ -83,7 +105,8 @@ const PropertiesListPage = {
         <button class="btn btn-secondary" style="margin-top:14px" onclick="PropertiesListPage.clearFilters()">Clear filters</button></div>`;
     }
     const isLoggedIn = !!Auth.getCurrentUser();
-    return properties.map(p => this.renderPropertyCard(p, 0, isLoggedIn)).join('');
+    const shown = isLoggedIn ? properties : properties.slice(0, this.GUEST_LIMIT);
+    return shown.map(p => this.renderPropertyCard(p, 0, isLoggedIn)).join('');
   },
 
   renderPropertyCard(p, i, isLoggedIn) {
@@ -171,14 +194,16 @@ const PropertiesListPage = {
     grid.innerHTML = this.renderCards(properties);
     const countEl = document.getElementById('result-count');
     if (countEl) countEl.textContent = this.countText(properties.length);
-    if (this.viewMode === 'split') this.drawMap(properties);
+    const gate = document.getElementById('properties-gate');
+    if (gate) gate.innerHTML = this.gateHtml(properties.length);
+    if (this.mode() === 'split') this.drawMap(properties);
   },
 
   afterRender() {
     if (!Geo.universities.length) {
       Geo.load().then(list => { if (list.length && window.location.hash === '#/properties') Router.refresh(); });
     }
-    if (this.viewMode === 'split') this.drawMap(this.getFiltered());
+    if (this.mode() === 'split') this.drawMap(this.getFiltered());
   },
 
   drawMap(properties) {

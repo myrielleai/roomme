@@ -26,7 +26,7 @@ const PaymentsPage = {
         <div class="dashboard-page-header">
           <div>
             <h1 class="dashboard-page-title">${user.role === 'landlord' ? 'Payment Records' : user.role === 'admin' ? 'Payment Monitor' : 'My Payments'}</h1>
-            <p class="dashboard-page-subtitle">Track your rental payments and billing</p>
+            <p class="dashboard-page-subtitle">${user.role === 'admin' ? 'Every payment made through RoomMe. Confirm receipts that are waiting.' : 'Track your rental payments and billing'}</p>
           </div>
         </div>
 

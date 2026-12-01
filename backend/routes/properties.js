@@ -39,19 +39,37 @@ function parseProperty(p) {
   };
 }
 
+// Rooms whose exact address this user may see: ones they've been accepted into
+const TENANT_STATUSES = ['Accepted', 'Approved', 'Moving Out'];
+function tenantPropertyIds(user) {
+  if (!user || user.role !== 'tenant') return new Set();
+  return new Set(db.prepare(`SELECT propertyId FROM applications WHERE tenantId = ? AND status IN (${TENANT_STATUSES.map(() => '?').join(',')})`)
+    .all(user.id, ...TENANT_STATUSES).map(r => r.propertyId));
+}
+
 // What a given viewer may see of a listing:
 //  • the land title/certificate only to its owner and admins
-//  • the exact address and pin only to logged-in users (guests get the area + a rounded pin)
-function forViewer(p, user) {
+//  • the exact address and pin only to the owner, admins, and tenants accepted into the room.
+//    Everyone else gets what the landlord chose to show (publicAddress, e.g. the condo tower),
+//    or just the area, and a pin rounded to about 100 m (about 500 m for guests).
+function forViewer(p, user, tenantOf = tenantPropertyIds(user)) {
   if (!p) return p;
   const isOwner = user && (user.role === 'admin' || user.id === p.landlordId);
   const out = { ...p, hasCertificate: !!p.certificate };
   if (!isOwner) { delete out.certificate; delete out.hiddenReason; }
-  if (!user) {
-    out.address = p.location;
-    if (out.lat != null) { out.lat = Math.round(out.lat * 200) / 200; out.lng = Math.round(out.lng * 200) / 200; }
+  if (!isOwner && !tenantOf.has(p.id)) {
+    out.address = (p.publicAddress && p.publicAddress.trim()) || p.location;
+    out.addressHidden = true;
+    const step = user ? 1000 : 200;
+    if (out.lat != null) { out.lat = Math.round(out.lat * step) / step; out.lng = Math.round(out.lng * step) / step; }
   }
   return out;
+}
+
+// Keep it short and stop landlords pasting a unit number by accident
+function cleanPublicAddress(v) {
+  if (v === undefined || v === null) return undefined;
+  return String(v).replace(/\s+/g, ' ').trim().slice(0, 120);
 }
 
 // Lease terms arrive as [6,12], "6,12" or '["6","12"]' (forms); keep only 6 and 12
@@ -94,8 +112,9 @@ router.get('/', optionalAuth, (req, res) => {
     // Hidden listings are only visible to their owner and admins
     .filter(p => p.listed !== 0 || (req.user && (req.user.role === 'admin' || req.user.id === p.landlordId)))
     .filter(p => !takenDown(p, banned) || canSeeTakenDown(req.user, p))
-    .map(parseProperty).map(p => forViewer(p, req.user));
-  res.json(rows);
+    .map(parseProperty);
+  const tenantOf = tenantPropertyIds(req.user);
+  res.json(rows.map(p => forViewer(p, req.user, tenantOf)));
 });
 
 // GET /api/properties/:id
@@ -134,7 +153,7 @@ router.post('/', requireAuth, upload.fields([{ name: 'photos', maxCount: 5 }, { 
     JSON.stringify(uploadedPhotos), req.user.id,
     genderPreference || 'Any', null, certificateUrl, pin ? pin.lat : null, pin ? pin.lng : null,
     new Date().toISOString().split('T')[0]);
-  db.prepare('UPDATE properties SET leaseTerms = ? WHERE id = ?').run(JSON.stringify(leaseTerms), id);
+  db.prepare('UPDATE properties SET leaseTerms = ?, publicAddress = ? WHERE id = ?').run(JSON.stringify(leaseTerms), cleanPublicAddress(req.body.publicAddress) || null, id);
   // No pin dropped? Look the address up in the background.
   if (!pin) geo.geocodeProperty(id, address);
   notifyAdmins({ type: 'verification', icon: '🏠', iconBg: 'rgba(245,158,11,0.1)',
@@ -155,6 +174,8 @@ router.put('/:id', requireAuth, (req, res) => {
     if (!terms) return res.status(400).json({ error: 'Offer at least one lease term: 6 months or 1 year' });
     db.prepare('UPDATE properties SET leaseTerms = ? WHERE id = ?').run(JSON.stringify(terms), req.params.id);
   }
+  const publicAddress = cleanPublicAddress(req.body.publicAddress);
+  if (publicAddress !== undefined) db.prepare('UPDATE properties SET publicAddress = ? WHERE id = ?').run(publicAddress || null, req.params.id);
   if (typeof req.body.listed === 'boolean') db.prepare('UPDATE properties SET listed = ? WHERE id = ?').run(req.body.listed ? 1 : 0, req.params.id);
   const num = v => (v === undefined || v === null || v === '' ? null : Number(v));
   const cap = num(capacity) ?? p.capacity;

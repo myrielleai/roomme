@@ -66,14 +66,14 @@ async function sendEmail({ to, subject, html, text }) {
 
 // ─── Templates ──────────────────────────────────────────────────────────────
 function layout({ heading, bodyHtml, ctaText, ctaUrl, footer }) {
-  return `<!doctype html><html><body style="margin:0;background:#f4f6f8;font-family:Inter,Segoe UI,Arial,sans-serif;color:#1f2937">
+  return `<!doctype html><html><body style="margin:0;background:#F2F1EE;font-family:Inter,Segoe UI,Arial,sans-serif;color:#17130E">
   <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
-    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e5e7eb">
-      <tr><td style="background:#00d4aa;padding:18px 28px;color:#ffffff;font-size:20px;font-weight:800;letter-spacing:-0.3px">${APP_NAME}</td></tr>
+    <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:14px;overflow:hidden;border:2px solid #17130E">
+      <tr><td style="background:#17130E;padding:18px 28px;color:#ffffff;font-size:22px;font-weight:900;letter-spacing:0.5px;text-transform:uppercase"><span style="display:inline-block;background:#D62E17;color:#fff;border-radius:6px;padding:0 7px;margin-right:8px">R</span>${APP_NAME}</td></tr>
       <tr><td style="padding:28px">
         <h1 style="margin:0 0 14px;font-size:20px;line-height:1.3">${heading}</h1>
         <div style="font-size:15px;line-height:1.6;color:#374151">${bodyHtml}</div>
-        ${ctaUrl ? `<p style="margin:26px 0 4px"><a href="${ctaUrl}" style="display:inline-block;background:#00d4aa;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px">${escapeHtml(ctaText || 'Open RoomMe')}</a></p>` : ''}
+        ${ctaUrl ? `<p style="margin:26px 0 4px"><a href="${ctaUrl}" style="display:inline-block;background:#D62E17;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:10px;border:2px solid #17130E">${escapeHtml(ctaText || 'Open RoomMe')}</a></p>` : ''}
       </td></tr>
       <tr><td style="padding:16px 28px;border-top:1px solid #f0f0f0;font-size:12px;color:#9ca3af">${footer || `You're receiving this because you have a ${APP_NAME} account.`}</td></tr>
     </table>
@@ -81,8 +81,8 @@ function layout({ heading, bodyHtml, ctaText, ctaUrl, footer }) {
 }
 
 const OTP_COPY = {
-  verify: { subject: 'Your RoomMe verification code', heading: 'Verify your email', intro: 'Welcome to RoomMe! Enter this code to finish creating your account:' },
-  reset:  { subject: 'Your RoomMe password reset code', heading: 'Reset your password', intro: 'Use this code to reset your RoomMe password:' },
+  verify: { subject: '${otp} is your RoomMe code', heading: 'Verify your email', intro: 'Welcome to RoomMe! Enter this code on the sign-up page to finish creating your account:' },
+  reset:  { subject: '${otp} is your RoomMe password reset code', heading: 'Reset your password', intro: 'Use this code to reset your RoomMe password:' },
 };
 
 function sendOtpEmail(to, otp, purpose = 'verify') {
@@ -90,11 +90,11 @@ function sendOtpEmail(to, otp, purpose = 'verify') {
   const html = layout({
     heading: c.heading,
     bodyHtml: `<p style="margin:0 0 18px">${c.intro}</p>
-      <div style="font-size:34px;font-weight:800;letter-spacing:10px;background:#f0fdfa;border:1px dashed #00d4aa;border-radius:12px;padding:16px;text-align:center;color:#0f766e">${escapeHtml(otp)}</div>
+      <div style="font-size:34px;font-weight:800;letter-spacing:10px;background:#FFF4CF;border:2px dashed #17130E;border-radius:12px;padding:16px;text-align:center;color:#17130E">${escapeHtml(otp)}</div>
       <p style="margin:18px 0 0;font-size:13px;color:#6b7280">This code expires in 15 minutes. If you didn't request it, you can ignore this email.</p>`,
     footer: 'Never share this code with anyone. RoomMe staff will never ask for it.',
   });
-  return sendEmail({ to, subject: c.subject, html, text: `${c.intro} ${otp} (expires in 15 minutes)` });
+  return sendEmail({ to, subject: c.subject.replace('${otp}', otp), html, text: `${c.intro} ${otp} (expires in 15 minutes)` });
 }
 
 function sendNotificationEmail(to, { title, message, link }) {

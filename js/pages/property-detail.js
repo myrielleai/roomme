@@ -62,6 +62,7 @@ const PropertyDetailPage = {
           <h1>${escapeHtml(p.title)}</h1>
           <div class="sub">
             <span>${escapeHtml(user ? p.address : p.location)}</span>
+            ${user && p.addressHidden ? '<span style="color:var(--muted)">Exact address shared once the landlord accepts you</span>' : ''}
             ${p.verified ? `<span style="display:inline-flex;align-items:center;gap:2px;color:var(--pine);font-weight:600">${Geo.checkIcon}Verified listing</span>` : ''}
             ${p.genderPreference !== 'Any' ? `<span class="badge badge-secondary">${escapeHtml(p.genderPreference)} only</span>` : ''}
           </div>
@@ -200,6 +201,9 @@ const PropertyDetailPage = {
           <div class="form-group"><label class="form-label" for="ed-slots">Open slots</label>
             <input class="form-input" id="ed-slots" type="number" min="0" required value="${p.availableSlots}" /></div>
         </div>
+        <div class="form-group"><label class="form-label" for="ed-public">What students see as the address</label>
+          <input class="form-input" id="ed-public" maxlength="120" value="${escapeHtml(p.publicAddress || '')}" placeholder="e.g. Avida Towers Sola, Tower 2" />
+          <small style="color:var(--muted)">The building or tower is enough. Your exact address${p.address ? ` (${escapeHtml(p.address)})` : ''} only goes to the student you accept. Blank shows just the city.</small></div>
         <div class="form-group"><span class="form-label">Lease terms you offer</span>${Lease.checkboxes('ed-lease', p.leaseTerms || [6, 12])}
           <small style="color:var(--muted)">Changes apply to new applications. Signed contracts keep their term.</small></div>
         <div class="form-group"><label class="form-label" for="ed-desc">Description</label>
@@ -224,6 +228,7 @@ const PropertyDetailPage = {
         capacity: Number(document.getElementById('ed-cap').value),
         availableSlots: Number(document.getElementById('ed-slots').value),
         description: document.getElementById('ed-desc').value.trim(),
+        publicAddress: document.getElementById('ed-public').value.trim(),
         leaseTerms: Lease.readCheckboxes('ed-lease'),
       });
       Modal.close();
@@ -287,7 +292,11 @@ const PropertyDetailPage = {
     this.map = map;
     const loggedIn = !!Auth.getCurrentUser();
 
-    if (loggedIn) {
+    if (loggedIn && p.addressHidden) {
+      // Rounded pin: show the area, not the door
+      L.circle([p.lat, p.lng], { radius: 150, color: '#D62E17', weight: 2, fillOpacity: 0.12 }).addTo(map)
+        .bindPopup(`<strong>${escapeHtml(p.title)}</strong><br>${escapeHtml(p.address)}<br><small>Exact spot shared once you're accepted</small>`);
+    } else if (loggedIn) {
       L.marker([p.lat, p.lng], { icon: Geo.pin('home') }).addTo(map).bindPopup(`<strong>${escapeHtml(p.title)}</strong><br>${escapeHtml(p.address)}`);
     } else {
       L.circle([p.lat, p.lng], { radius: 350, color: '#1F5C4B', weight: 1, fillOpacity: 0.15 }).addTo(map);

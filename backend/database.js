@@ -132,6 +132,8 @@ addColumnIfMissing('users', 'phoneOtpTries', 'INTEGER DEFAULT 0');
 addColumnIfMissing('users', 'phoneOtpLog', 'TEXT');
 // Lease terms (months) a listing offers, the term a student picks, and the signed contract
 addColumnIfMissing('properties', 'leaseTerms', "TEXT DEFAULT '[6,12]'");
+// What students see instead of the exact address (e.g. "Avida Towers Sola, Tower 2"). Written by the landlord.
+addColumnIfMissing('properties', 'publicAddress', 'TEXT');
 addColumnIfMissing('applications', 'leaseMonths', 'INTEGER');
 addColumnIfMissing('applications', 'desiredMoveIn', 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS contracts (

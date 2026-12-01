@@ -1,180 +1,204 @@
-// Register Page
+// Sign up: one short form, then a 6-digit code by email (see verify-email.js)
 const RegisterPage = {
   selectedRole: 'tenant',
 
+  // Keeps what they typed if they go back to fix their email (never the password)
+  saved() {
+    try { return JSON.parse(sessionStorage.getItem('signupDraft') || '{}'); } catch (e) { return {}; }
+  },
+
   render() {
+    const d = this.saved();
+    if (d.role) this.selectedRole = d.role;
+    const student = this.selectedRole === 'tenant';
     return `
-  <div class="auth-page page-transition">
-    <div class="auth-card" style="max-width:520px">
-      <div class="auth-header">
-        <div class="auth-logo">🏠</div>
-        <h1 class="auth-title">Create Account</h1>
-        <p class="auth-subtitle">Join RoomMe and find your perfect home</p>
-      </div>
-      <form class="auth-form" onsubmit="RegisterPage.handleSubmit(event)">
-        <div class="form-group">
-          <label class="form-label">I am a...</label>
-          <div class="role-selector">
-            <div class="role-option ${this.selectedRole === 'tenant' ? 'selected' : ''}" onclick="RegisterPage.selectRole('tenant')">
-              <div class="role-option-icon">🎓</div>
-              <div class="role-option-label">Student</div>
+      <div class="su-page">
+        <div class="su-card">
+          <div class="su-head">
+            <h1>Create your account</h1>
+            <p>Free for students and landlords. We'll email you a 6-digit code to confirm it's you.</p>
+          </div>
+
+          <div class="su-roles" role="radiogroup" aria-label="I am a">
+            ${this.roleBtn('tenant', 'Student', "I'm looking for a room")}
+            ${this.roleBtn('landlord', 'Landlord', 'I rent out rooms')}
+          </div>
+
+          <form class="su-form" id="su-form" onsubmit="RegisterPage.handleSubmit(event)" oninput="event.target.classList.remove('is-invalid')" onchange="event.target.classList.remove('is-invalid')" novalidate>
+            <div class="su-row">
+              <div class="form-group">
+                <label class="form-label" for="reg-name">Full name</label>
+                <input class="form-input" id="reg-name" autocomplete="name" placeholder="Juan Dela Cruz" required value="${escapeHtml(d.fullName || '')}" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="reg-phone">Mobile number <span class="su-opt">optional</span></label>
+                <input class="form-input" id="reg-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567" value="${escapeHtml(d.phone || '')}" />
+              </div>
             </div>
-            <div class="role-option ${this.selectedRole === 'landlord' ? 'selected' : ''}" onclick="RegisterPage.selectRole('landlord')">
-              <div class="role-option-icon">🏠</div>
-              <div class="role-option-label">Landlord</div>
+
+            <div class="form-group">
+              <label class="form-label" for="reg-email">Email</label>
+              <input class="form-input" id="reg-email" type="email" autocomplete="email" placeholder="${student ? 'you@school.edu.ph' : 'you@email.com'}" required value="${escapeHtml(d.email || '')}" />
+              <small class="su-help">Use an email you can open now. The code goes here.</small>
             </div>
-          </div>
+
+            <div id="su-role-fields">${this.roleFields(d)}</div>
+
+            <div class="su-row">
+              <div class="form-group">
+                <label class="form-label" for="reg-password">Password</label>
+                <div class="su-pw">
+                  <input class="form-input" id="reg-password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required minlength="8" oninput="RegisterPage.checkPw()" />
+                  <button type="button" class="su-eye" onclick="RegisterPage.togglePw()" aria-label="Show password">Show</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="reg-confirm">Type it again</label>
+                <input class="form-input" id="reg-confirm" type="password" autocomplete="new-password" required oninput="RegisterPage.checkPw()" />
+              </div>
+            </div>
+            <ul class="su-checks" id="su-checks" aria-live="polite">
+              <li data-k="len">8 characters or more</li>
+              <li data-k="mix">Has a number or symbol</li>
+              <li data-k="same">Both passwords match</li>
+            </ul>
+
+            <label class="su-agree">
+              <input type="checkbox" id="reg-agree" required />
+              <span>I agree to RoomMe's Terms of Service and Privacy Policy, and I'm at least 18 or have my parent's permission.</span>
+            </label>
+
+            <p class="su-error" id="su-error" role="alert" hidden></p>
+            <button type="submit" class="btn btn-primary btn-lg w-full" id="su-submit">Create account</button>
+          </form>
+
+          <p class="su-foot">Already have an account? <a href="#/login">Log in</a></p>
         </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Full Name</label>
-            <input type="text" class="form-input" id="reg-name" placeholder="Juan Dela Cruz" required />
-          </div>
-          <div class="form-group">
-            <label class="form-label">Phone Number</label>
-            <input type="tel" class="form-input" id="reg-phone" placeholder="+63 9XX XXX XXXX" />
-          </div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Email Address</label>
-          <input type="email" class="form-input" id="reg-email" placeholder="you@university.edu" required />
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Password</label>
-            <input type="password" class="form-input" id="reg-password" placeholder="At least 8 characters" required minlength="8" />
-          </div>
-          <div class="form-group">
-            <label class="form-label">Confirm Password</label>
-            <input type="password" class="form-input" id="reg-confirm" placeholder="Confirm password" required />
-          </div>
-        </div>
-        <div id="role-specific-fields">
-          ${this.getRoleFields()}
-        </div>
-        <label style="display:flex;align-items:flex-start;gap:0.5rem;font-size:var(--font-sm);color:var(--text-secondary);cursor:pointer">
-          <input type="checkbox" style="accent-color:var(--accent-primary);margin-top:3px" required />
-          <span>I agree to the <a style="color:var(--accent-primary)">Terms of Service</a> and <a style="color:var(--accent-primary)">Privacy Policy</a></span>
-        </label>
-        <button type="submit" class="btn btn-primary btn-lg w-full">Create Account</button>
-      </form>
-      <div class="auth-footer">
-        Already have an account? <a onclick="Router.navigate('/login')">Sign In</a>
-      </div>
-    </div>
-  </div>
-`;
+      </div>`;
   },
 
-  getRoleFields() {
-    if (this.selectedRole === 'tenant') {
-      return `
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">University</label>
-            <select class="form-select" id="reg-university">
-              <option value="">Select University</option>
-              <option>University of the Philippines</option>
-              <option>Ateneo de Manila University</option>
-              <option>De La Salle University</option>
-              <option>University of Santo Tomas</option>
-              <option>Far Eastern University</option>
-              <option>Polytechnic University of the Philippines</option>
-              <option>Mapúa University</option>
-              <option>Adamson University</option>
-              <option>Other</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Year Level</label>
-            <select class="form-select" id="reg-year">
-              <option value="">Select Year</option>
-              <option>1st Year</option>
-              <option>2nd Year</option>
-              <option>3rd Year</option>
-              <option>4th Year</option>
-              <option>5th Year</option>
-              <option>Graduate</option>
-            </select>
-          </div>
-        </div>
-      `;
-    } else if (this.selectedRole === 'landlord') {
-      return `
-        <div class="form-group">
-          <label class="form-label">Property Ownership Verification</label>
-          <div class="upload-zone" id="ownership-upload-zone" onclick="document.getElementById('ownership-file').click()" style="cursor:pointer">
-            <input type="file" id="ownership-file" accept=".pdf,.jpg,.jpeg,.png" style="display:none" onchange="RegisterPage.handleFileUpload(this, 'ownership-preview')" />
-            📄 Upload proof of ownership (PDF, JPG, PNG)<br>
-            <span id="ownership-preview" style="color:var(--accent-primary);font-size:var(--font-xs);margin-top:4px;display:block"></span>
-            <button type="button" class="btn btn-secondary btn-sm" style="margin-top:0.5rem">Choose File</button>
-          </div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">ID Verification</label>
-          <div class="upload-zone" id="id-upload-zone" onclick="document.getElementById('id-file').click()" style="cursor:pointer">
-            <input type="file" id="id-file" accept=".pdf,.jpg,.jpeg,.png" style="display:none" onchange="RegisterPage.handleFileUpload(this, 'id-preview')" />
-            🪪 Upload valid government ID<br>
-            <span id="id-preview" style="color:var(--accent-primary);font-size:var(--font-xs);margin-top:4px;display:block"></span>
-            <button type="button" class="btn btn-secondary btn-sm" style="margin-top:0.5rem">Choose File</button>
-          </div>
-        </div>
-      `;
+  roleBtn(role, title, sub) {
+    const on = this.selectedRole === role;
+    return `<button type="button" role="radio" aria-checked="${on}" class="su-role ${on ? 'is-on' : ''}" onclick="RegisterPage.selectRole('${role}')">
+      <strong>${title}</strong><span>${sub}</span></button>`;
+  },
+
+  roleFields(d = {}) {
+    if (this.selectedRole === 'landlord') {
+      return `<div class="su-note">
+        <strong>After you sign up:</strong> upload a valid ID and proof you can rent out the place from your profile.
+        RoomMe checks them, and students see a verified badge on your listings.
+      </div>`;
     }
-    return '';
+    // Pre-pick the school they chose on the home page
+    const picked = d.university || (() => { const s = Geo.getSchool && Geo.getSchool(); return s ? s.name : ''; })();
+    const years = ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year', 'Graduate'];
+    return `<div class="su-row">
+      <div class="form-group">
+        <label class="form-label" for="reg-university">School</label>
+        <select class="form-select" id="reg-university" required>${ProfilePage.schoolOptions(picked)}</select>
+        <small class="su-help">Locked once your student ID is verified.</small>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="reg-year">Year level</label>
+        <select class="form-select" id="reg-year">
+          <option value="">Select year</option>
+          ${years.map(y => `<option ${y === d.yearLevel ? 'selected' : ''}>${y}</option>`).join('')}
+        </select>
+      </div>
+    </div>`;
   },
 
-  handleFileUpload(input, previewId) {
-    const preview = document.getElementById(previewId);
-    if (input.files && input.files[0] && preview) {
-      preview.textContent = `✅ ${input.files[0].name}`;
+  afterRender() {
+    // School list may still be loading on a first visit
+    if (!Geo.universities.length) {
+      Geo.load().then(() => {
+        const box = document.getElementById('su-role-fields');
+        if (box && this.selectedRole === 'tenant') box.innerHTML = this.roleFields(this.saved());
+      });
     }
   },
 
   selectRole(role) {
     this.selectedRole = role;
-    document.querySelectorAll('.role-option').forEach(el => el.classList.remove('selected'));
-    event.currentTarget.classList.add('selected');
-    document.getElementById('role-specific-fields').innerHTML = this.getRoleFields();
+    document.querySelectorAll('.su-role').forEach(b => {
+      const on = b.getAttribute('onclick').includes(`'${role}'`);
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-checked', on);
+    });
+    document.getElementById('su-role-fields').innerHTML = this.roleFields(this.saved());
+    const email = document.getElementById('reg-email');
+    if (email) email.placeholder = role === 'tenant' ? 'you@school.edu.ph' : 'you@email.com';
+  },
+
+  togglePw() {
+    const show = document.getElementById('reg-password').type === 'password';
+    ['reg-password', 'reg-confirm'].forEach(id => { document.getElementById(id).type = show ? 'text' : 'password'; });
+    const b = document.querySelector('.su-eye');
+    b.textContent = show ? 'Hide' : 'Show';
+    b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  },
+
+  pwState() {
+    const pw = document.getElementById('reg-password').value;
+    const confirm = document.getElementById('reg-confirm').value;
+    return { len: pw.length >= 8, mix: /[\d\W_]/.test(pw), same: !!pw && pw === confirm };
+  },
+
+  checkPw() {
+    const st = this.pwState();
+    document.querySelectorAll('#su-checks li').forEach(li => li.classList.toggle('is-ok', !!st[li.dataset.k]));
+  },
+
+  showError(msg, fieldId) {
+    const el = document.getElementById('su-error');
+    el.textContent = msg;
+    el.hidden = false;
+    document.querySelectorAll('.su-form .is-invalid').forEach(x => x.classList.remove('is-invalid'));
+    if (fieldId) {
+      const f = document.getElementById(fieldId);
+      if (f) { f.classList.add('is-invalid'); f.focus(); }
+    }
   },
 
   async handleSubmit(e) {
     e.preventDefault();
-    const password = document.getElementById('reg-password').value;
-    const confirm = document.getElementById('reg-confirm').value;
-
-    if (password !== confirm) {
-      Toast.error('Error', 'Passwords do not match');
-      return;
-    }
-
-    const btn = e.target.querySelector('[type="submit"]');
-    if (btn) { btn.disabled = true; btn.textContent = 'Creating account...'; }
-
+    const v = id => (document.getElementById(id) ? document.getElementById(id).value.trim() : '');
     const data = {
-      fullName: document.getElementById('reg-name').value,
-      email: document.getElementById('reg-email').value,
-      phone: document.getElementById('reg-phone').value,
-      password: password,
+      fullName: v('reg-name'),
+      email: v('reg-email').toLowerCase(),
+      phone: v('reg-phone'),
+      password: document.getElementById('reg-password').value,
       role: this.selectedRole,
-      university: document.getElementById('reg-university')?.value || '',
-      yearLevel: document.getElementById('reg-year')?.value || ''
+      university: v('reg-university'),
+      yearLevel: v('reg-year'),
     };
+    const pw = this.pwState();
+
+    if (data.fullName.split(/\s+/).length < 2) return this.showError('Enter your first and last name.', 'reg-name');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return this.showError('Enter a valid email address.', 'reg-email');
+    if (data.role === 'tenant' && !data.university) return this.showError('Choose your school.', 'reg-university');
+    if (!pw.len) return this.showError('Use a password with at least 8 characters.', 'reg-password');
+    if (!pw.same) return this.showError("The two passwords don't match.", 'reg-confirm');
+    if (!document.getElementById('reg-agree').checked) return this.showError('Please agree to the terms to continue.', 'reg-agree');
+
+    const btn = document.getElementById('su-submit');
+    btn.disabled = true; btn.textContent = 'Creating your account…';
+    document.getElementById('su-error').hidden = true;
+
+    const { password, ...draft } = data;
+    sessionStorage.setItem('signupDraft', JSON.stringify(draft));
 
     const result = await Auth.register(data);
-    if (result.success && result.requiresVerification) {
-      // Store email + dev OTP in sessionStorage for the verify-email page
-      sessionStorage.setItem('pendingEmail', result.email);
-      if (result.otp) sessionStorage.setItem('devOtp', result.otp);
-      VerifyEmailPage._email = result.email;
-      Router.navigate('/verify-email');
-      setTimeout(() => {
-        Toast.info('OTP Sent! ✉️', `Check your email for the verification code.${result.otp ? ' Dev OTP: ' + result.otp : ''}`);
-      }, 300);
-    } else if (!result.success) {
-      Toast.error('Registration Failed', result.message);
-      if (btn) { btn.disabled = false; btn.textContent = 'Create Account'; }
+    if (result.success) {
+      VerifyEmailPage.start(result.email, result.otp);
+    } else {
+      const m = result.message || '';
+      this.showError(m, /email/i.test(m) ? 'reg-email' : /mobile|phone/i.test(m) ? 'reg-phone' : /name/i.test(m) ? 'reg-name' : null);
+      if (/already has an account/i.test(m)) {
+        document.getElementById('su-error').innerHTML = `${escapeHtml(m)} <a href="#/login">Log in</a>`;
+      }
+      btn.disabled = false; btn.textContent = 'Create account';
     }
-  }
+  },
 };
-

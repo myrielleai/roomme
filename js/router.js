@@ -109,8 +109,10 @@ const Router = {
       pageObj = LoginPage;
     } else if (hash === '/register') {
       html = RegisterPage.render();
+      pageObj = RegisterPage;
     } else if (hash === '/verify-email') {
       html = VerifyEmailPage.render();
+      pageObj = VerifyEmailPage;
     } else if (hash === '/dashboard') {
       html = await this.getDashboard();
     } else if (hash === '/properties') {
@@ -141,6 +143,11 @@ const Router = {
       html = MaintenancePage.render();
     } else if (hash === '/payments') {
       html = PaymentsPage.render();
+      const me = Auth.getCurrentUser();
+      if (me && me.role === 'admin') {
+        try { AdminDashboard.openReports = (await API.get('/reports/count')).open; } catch (e) {}
+        html = `<div class="dashboard-layout adm">${Sidebar.render('sidebar', 'admin')}<div class="dashboard-main">${html}</div></div>`;
+      }
     } else if (hash === '/messages') {
       html = MessagesPage.render();
       content.innerHTML = html;

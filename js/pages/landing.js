@@ -8,9 +8,11 @@ const LandingPage = {
   BUDGETS: [0, 5000, 10000, 15000],
 
   render() {
+    const guest = !Auth.getCurrentUser();
     return `
       <div class="landing">
         <section class="lp-school" id="lp-school" aria-live="polite"></section>
+        <div class="lp-logos" id="lp-logos"></div>
         <div class="rm-wrap lp-rooms-wrap" id="lp-rooms"></div>
 
         <section class="lp-walk">
@@ -24,6 +26,47 @@ const LandingPage = {
               <div class="lp-walk-map"><div id="landing-map" class="rm-map"></div></div>
               <p class="lp-walk-cap" id="walk-cap" aria-live="polite" hidden></p>
             </div>
+          </div>
+        </section>
+
+        <section class="lp-features">
+          <div class="rm-wrap">
+            <h2 class="lp-title">${guest ? 'Free to join' : 'Chat, apply and pay in one place'}</h2>
+            ${guest ? '<p class="lp-sub">One account to find a room, talk to the landlord, apply and pay rent.</p>' : ''}
+            ${guest ? `<ul class="lp-perks">
+              <li>${this.icons.tick}See every room near your campus</li>
+              <li>${this.icons.tick}The full map, with the walk to class</li>
+              <li>${this.icons.tick}Save rooms and compare them later</li>
+              <li>${this.icons.tick}Message landlords before you visit</li>
+            </ul>` : ''}
+            <div class="feature-grid">
+              <article class="feature">
+                <div class="feature-shot" aria-hidden="true">
+                  <div class="shot-chat">
+                    <div class="message-bubble sent">Is there a curfew on weekends?</div>
+                    <div class="message-bubble received">None on Fridays and Saturdays. I'll send the gate code once you move in.</div>
+                    <div class="typing-indicator"><span></span><span></span><span></span></div>
+                  </div>
+                </div>
+                <h3>Ask the landlord anything</h3>
+                <p>Messages arrive the moment they're sent, and you can see when the landlord is typing.</p>
+              </article>
+              <article class="feature">
+                <div class="feature-shot" aria-hidden="true" id="shot-movein">${this.moveInShot(6000)}</div>
+                <h3>Know the move-in cost up front</h3>
+                <p>Two months' deposit and one month in advance, added up for every room before you apply.</p>
+                <small class="feature-cap" id="movein-cap">Based on a ₱6,000 room</small>
+              </article>
+              <article class="feature">
+                <div class="feature-shot" aria-hidden="true">${this.paymentsShot(6000)}</div>
+                <h3>Pay your landlord, keep the receipts</h3>
+                <p>Pay by GCash, Maya or bank transfer, upload the receipt, and see each payment confirmed.</p>
+              </article>
+            </div>
+            ${guest ? `<div class="lp-join">
+              <button class="btn btn-primary btn-lg" onclick="Router.navigate('/register')">Sign up free</button>
+              <span>Takes a minute. Already have an account? <a href="#/login">Log in</a></span>
+            </div>` : ''}
           </div>
         </section>
 
@@ -56,36 +99,6 @@ const LandingPage = {
           </div>
         </section>
 
-        <section class="lp-features">
-          <div class="rm-wrap">
-            <h2 class="lp-title">Chat, apply and pay in one place</h2>
-            <div class="feature-grid">
-              <article class="feature">
-                <div class="feature-shot" aria-hidden="true">
-                  <div class="shot-chat">
-                    <div class="message-bubble sent">Is there a curfew on weekends?</div>
-                    <div class="message-bubble received">None on Fridays and Saturdays. I'll send the gate code once you move in.</div>
-                    <div class="typing-indicator"><span></span><span></span><span></span></div>
-                  </div>
-                </div>
-                <h3>Ask the landlord anything</h3>
-                <p>Messages arrive the moment they're sent, and you can see when the landlord is typing.</p>
-              </article>
-              <article class="feature">
-                <div class="feature-shot" aria-hidden="true" id="shot-movein">${this.moveInShot(6000)}</div>
-                <h3>Know the move-in cost up front</h3>
-                <p>Two months' deposit and one month in advance, added up for every room before you apply.</p>
-                <small class="feature-cap" id="movein-cap">Based on a ₱6,000 room</small>
-              </article>
-              <article class="feature">
-                <div class="feature-shot" aria-hidden="true">${this.paymentsShot(6000)}</div>
-                <h3>Pay your landlord, keep the receipts</h3>
-                <p>Pay by GCash, Maya or bank transfer, upload the receipt, and see each payment confirmed.</p>
-              </article>
-            </div>
-          </div>
-        </section>
-
         <section class="steps">
           <div class="rm-wrap">
             <h2 class="lp-title">From search to move-in</h2>
@@ -109,8 +122,11 @@ const LandingPage = {
 
         <section class="lp-final">
           <div class="rm-wrap">
-            <h2 id="final-title">Your room is a short walk away</h2>
-            <button class="btn btn-primary btn-xl" id="final-cta" onclick="LandingPage.finalCta()">Find my room</button>
+            <h2 id="final-title">Less commute, more college</h2>
+            ${guest ? `<div class="lp-final-actions">
+              <button class="btn btn-primary btn-xl" onclick="Router.navigate('/register')">Sign up free</button>
+              <button class="btn btn-secondary btn-xl" id="final-cta" onclick="LandingPage.finalCta()">Find my room</button>
+            </div>` : `<button class="btn btn-primary btn-xl" id="final-cta" onclick="LandingPage.finalCta()">Find my room</button>`}
           </div>
         </section>
 
@@ -125,6 +141,7 @@ const LandingPage = {
   },
 
   icons: {
+    tick: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l7.5 3v6c0 4.6-3.2 8.4-7.5 10-4.3-1.6-7.5-5.4-7.5-10v-6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>',
     wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M16 15h2"/></svg>',
     receipt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>',
@@ -203,7 +220,7 @@ const LandingPage = {
 
   paintLoading() {
     const el = document.getElementById('lp-school');
-    if (el) el.innerHTML = `<div class="rm-wrap"><h1 class="lp-q">Where do you study?</h1>
+    if (el) el.innerHTML = `<div class="rm-wrap lp-ask"><h1 class="lp-q">Where do you study?</h1>
       <p class="lp-school-note">Pick your school and we'll show rooms you can walk to.</p>
       <div class="school-dd"><button class="school-dd-btn" type="button" disabled aria-busy="true">
         <span class="school-dd-value is-placeholder">Loading schools…</span>${this.icons.caret}
@@ -212,7 +229,7 @@ const LandingPage = {
 
   paintError(msg) {
     const el = document.getElementById('lp-school');
-    if (el) el.innerHTML = `<div class="rm-wrap"><h1 class="lp-q">Where do you study?</h1>
+    if (el) el.innerHTML = `<div class="rm-wrap lp-ask"><h1 class="lp-q">Where do you study?</h1>
       <p class="lp-school-note">${escapeHtml(msg || 'Rooms could not be loaded.')}</p>
       <button class="btn btn-secondary" onclick="LandingPage.afterRender()">Try again</button></div>`;
   },
@@ -226,7 +243,7 @@ const LandingPage = {
     this._schools = Geo.universities
       .map(u => ({ u, n: this.near(u, 0).length }))
       .sort((a, b) => a.u.short.localeCompare(b.u.short));
-    el.innerHTML = `<div class="rm-wrap">
+    el.innerHTML = `<div class="rm-wrap lp-ask">
       <h1 class="lp-q" id="lp-q">Where do you study?</h1>
       <p class="lp-school-note">Pick your school and we'll show rooms you can walk to.</p>
       <div class="school-dd" id="school-dd">
@@ -246,8 +263,48 @@ const LandingPage = {
         <a href="#/register">I'm a landlord</a>
       </div>
     </div>`;
+    const logos = document.getElementById('lp-logos');
+    if (logos) logos.innerHTML = this.logoMarquee();
     this.ddBind();
+    if (rooms) rooms.innerHTML = this.peekHtml();
     if (open) this.ddOpen();
+  },
+
+  // Scrolling strip of school logos under the question. Tap one to pick it.
+  logoMarquee() {
+    const schools = Geo.universities.filter(u => SchoolTheme.get(u.id));
+    if (!schools.length) return '';
+    const items = schools.map(u => `<button class="lp-logo" type="button" title="${escapeHtml(u.name)}" aria-label="Rooms near ${escapeHtml(u.short)}"
+        onclick="LandingPage.pick('${u.id}')">${SchoolTheme.block(u.id, escapeHtml(u.short))}</button>`).join('');
+    // Two copies side by side so the loop is seamless; the second is hidden from screen readers and keyboards
+    return `<p class="lp-logos-label">Find rooms near these campuses</p>
+    <div class="lp-marquee" role="group" aria-label="Schools on RoomMe">
+      <div class="lp-marquee-track" style="--n:${schools.length}">
+        <div class="lp-marquee-set">${items}</div>
+        <div class="lp-marquee-set" aria-hidden="true" inert>${items}</div>
+      </div>
+    </div>`;
+  },
+
+  // A taste of the rooms before they pick a school
+  peekHtml() {
+    const rooms = (this._props || []).filter(p => p.availableSlots > 0 && p.photos && p.photos.length)
+      .map(p => ({ p, d: Geo.distanceInfo ? Geo.distanceInfo(p) : null }))
+      .sort((a, b) => ((a.d && a.d.km) || 99) - ((b.d && b.d.km) || 99))
+      .slice(0, 3).map(x => x.p);
+    if (!rooms.length) return '';
+    const guest = !Auth.getCurrentUser();
+    return `<div class="lp-peek">
+      <div class="lp-peek-head">
+        <h2>Rooms students are looking at</h2>
+        <a href="#/properties">See more</a>
+      </div>
+      <div class="listing-grid lp-room-grid">${rooms.map(p => PropertiesListPage.renderPropertyCard(p, 0, !guest)).join('')}</div>
+      ${guest ? `<div class="lp-peek-gate">
+        <p>Sign up free to see every room, the map and the walk to class.</p>
+        <button class="btn btn-primary" onclick="Router.navigate('/register')">Sign up free</button>
+      </div>` : ''}
+    </div>`;
   },
 
   // ─── School dropdown ───────────────────────────────────────────────────
@@ -367,6 +424,8 @@ const LandingPage = {
     const el = document.getElementById('lp-school');
     const rooms = document.getElementById('lp-rooms');
     if (!el || !rooms) return;
+    const logos = document.getElementById('lp-logos');
+    if (logos) logos.innerHTML = '';
     const all = this.near(school, 0);
     const shown = this.near(school);
     const cheapest = all.length ? Math.min(...all.map(x => x.p.price)) : 0;
@@ -395,9 +454,12 @@ const LandingPage = {
     }
     rooms.innerHTML = `
       <div class="listing-grid lp-room-grid">${shown.slice(0, 6).map(({ p }) => PropertiesListPage.renderPropertyCard(p, 0, isLoggedIn)).join('')}</div>
-      <div class="lp-rooms-more">
+      ${isLoggedIn || shown.length <= 6 ? `<div class="lp-rooms-more">
         <button class="btn btn-primary btn-lg" onclick="LandingPage.search()">See all ${shown.length} room${shown.length > 1 ? 's' : ''} near ${escapeHtml(school.short)}</button>
-      </div>`;
+      </div>` : `<div class="lp-peek-gate">
+        <p>Sign up free to see more rooms near ${escapeHtml(school.short)}, plus the map.</p>
+        <button class="btn btn-primary" onclick="Router.navigate('/register')">Sign up free</button>
+      </div>`}`;
   },
 
   pick(id) {

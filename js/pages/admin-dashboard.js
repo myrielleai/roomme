@@ -3,285 +3,217 @@ const AdminDashboard = {
   openReports: 0,
   reportsView: 'open',
 
+  usersFilter: 'all',
+
+  // ─── Shared ─────────────────────────────────────────────────────────────
+  // Counts used by the overview, the sidebar badges and the pages
+  counts() {
+    const people = USERS_DATA.filter(u => u.role !== 'admin' && !u.deactivated);
+    const landlordsToCheck = people.filter(u => u.role === 'landlord' && !u.verificationBadge && !u.banned && u.verified);
+    const listingsToCheck = PROPERTIES_DATA.filter(p => !p.verified && !p.deleted && !p.hiddenByAdmin);
+    const receipts = PAYMENTS_DATA.filter(p => p.status === 'Pending Verification');
+    return {
+      people, landlordsToCheck, listingsToCheck, receipts,
+      students: people.filter(u => u.role === 'tenant'),
+      landlords: people.filter(u => u.role === 'landlord'),
+      unconfirmed: people.filter(u => !u.verified),
+      suspended: people.filter(u => u.banned),
+      liveListings: PROPERTIES_DATA.filter(p => !p.deleted && !p.hiddenByAdmin && p.listed !== false),
+      toCheck: landlordsToCheck.length + listingsToCheck.length,
+    };
+  },
+
+  shell(title, sub, body) {
+    return `
+      <div class="dashboard-layout adm">
+        ${Sidebar.render('sidebar', 'admin')}
+        <div class="dashboard-main">
+          <header class="adm-head">
+            <h1>${title}</h1>
+            ${sub ? `<p>${sub}</p>` : ''}
+          </header>
+          ${body}
+        </div>
+      </div>`;
+  },
+
+  date(d) {
+    if (!d) return '';
+    const dt = new Date(d.length === 10 ? d + 'T00:00:00' : d);
+    return isNaN(dt) ? '' : dt.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+  },
+
+  initials(u) {
+    return escapeHtml(u.avatar || (u.fullName || '?').split(' ').map(w => w[0]).slice(0, 2).join(''));
+  },
+
+  person(u, extra = '') {
+    return `<div class="adm-person">
+      <span class="adm-avatar ${u.role === 'landlord' ? 'is-landlord' : ''}">${this.initials(u)}</span>
+      <div><div class="adm-name">${escapeHtml(u.fullName)}</div><div class="adm-sub">${escapeHtml(u.email || '')}${extra}</div></div>
+    </div>`;
+  },
+
+  // Account state in plain words
+  status(u) {
+    if (u.deactivated) return '<span class="adm-tag">Deleted</span>';
+    if (u.banned) return `<span class="adm-tag is-bad" title="${escapeHtml(u.bannedReason || '')}">Suspended</span>`;
+    if (!u.verified) return '<span class="adm-tag is-wait">Email not confirmed</span>';
+    if (u.verificationBadge) return '<span class="adm-tag is-ok">ID checked</span>';
+    return '<span class="adm-tag">ID not checked</span>';
+  },
+
+  // ─── Router entry ───────────────────────────────────────────────────────
   async render() {
     const user = Auth.getCurrentUser();
     if (!user) return '';
     try { this.openReports = (await API.get('/reports/count')).open; } catch (e) {}
-    if (location.hash.replace(/^#/, '') === '/admin/reports') return this.renderReports();
+    const hash = location.hash.replace(/^#/, '');
+    if (hash === '/admin/reports') return this.renderReports();
+    if (hash === '/admin/users') return this.renderUsers();
+    if (hash === '/admin/verification') return this.renderVerification();
+    return this.renderOverview(user);
+  },
 
+  // ─── Overview: what needs you, then the numbers ─────────────────────────
+  renderOverview(user) {
+    const c = this.counts();
+    const paidThrough = PAYMENTS_DATA.filter(p => p.status === 'Paid').reduce((s, p) => s + p.amount, 0);
+    const todo = [];
+    if (this.openReports) todo.push({ n: this.openReports, label: `Report${this.openReports > 1 ? 's' : ''} to review`, sub: 'Listings and people students flagged', go: '/admin/reports', urgent: true });
+    if (c.receipts.length) todo.push({ n: c.receipts.length, label: `Receipt${c.receipts.length > 1 ? 's' : ''} to check`, sub: 'Payments waiting for someone to confirm them', go: '/payments' });
+    if (c.landlordsToCheck.length) todo.push({ n: c.landlordsToCheck.length, label: `Landlord${c.landlordsToCheck.length > 1 ? 's' : ''} to check`, sub: 'Look at their ID before they get the Verified mark', go: '/admin/verification' });
+    if (c.listingsToCheck.length) todo.push({ n: c.listingsToCheck.length, label: `Listing${c.listingsToCheck.length > 1 ? 's' : ''} to check`, sub: 'Look at the land title or permit, then mark it verified', go: '/admin/verification' });
 
-    const totalUsers = USERS_DATA.length;
-    const tenants = USERS_DATA.filter(u => u.role === 'tenant').length;
-    const landlords = USERS_DATA.filter(u => u.role === 'landlord').length;
-    const totalListings = PROPERTIES_DATA.length;
-    const verifiedListings = PROPERTIES_DATA.filter(p => p.verified).length;
-    const totalPayments = PAYMENTS_DATA.filter(p => p.status === 'Paid').reduce((s, p) => s + p.amount, 0);
-    const unverifiedUsers = USERS_DATA.filter(u => !u.verified && u.role !== 'admin');
-    const unverifiedLandlords = USERS_DATA.filter(u => u.role === 'landlord' && !u.verificationBadge);
-    const unverifiedListings = PROPERTIES_DATA.filter(p => !p.verified);
-    const pendingPayments = PAYMENTS_DATA.filter(p => p.status === 'Pending Verification');
+    const stat = (n, label, go) => `<button class="adm-stat" onclick="Router.navigate('${go}')"><span class="adm-stat-n">${n}</span><span class="adm-stat-l">${label}</span></button>`;
+    return this.shell(`Hi, ${escapeHtml((user.fullName || 'Admin').split(' ')[0])}`, 'Here\'s what needs you on RoomMe today.', `
+      <section class="adm-block">
+        <h2>Needs you</h2>
+        ${todo.length ? `<ul class="adm-todo">${todo.map(t => `
+          <li class="${t.urgent ? 'is-urgent' : ''}">
+            <span class="adm-todo-n">${t.n}</span>
+            <div class="adm-todo-main"><strong>${t.label}</strong><span>${t.sub}</span></div>
+            <button class="btn btn-primary btn-sm" onclick="Router.navigate('${t.go}')">Open</button>
+          </li>`).join('')}</ul>`
+          : '<p class="adm-clear">All clear. Nothing waiting on you.</p>'}
+      </section>
 
-    return `
-      <div class="dashboard-layout">
-        ${Sidebar.render('sidebar', 'admin')}
-        <div class="dashboard-main page-transition">
-          <div class="dashboard-page-header">
-            <div>
-              <h1 class="dashboard-page-title">Admin Dashboard</h1>
-              <p class="dashboard-page-subtitle">System overview and management</p>
-            </div>
-          </div>
-
-          <!-- Stats -->
-          <div class="stat-cards">
-            <div class="stat-card animate-fade-in-up stagger-1">
-              <div class="stat-card-header">
-                <div class="stat-card-icon" style="background:rgba(31,92,75,0.1)">👥</div>
-                <span class="stat-card-trend up">+${unverifiedUsers.length} unverified</span>
-              </div>
-              <div class="stat-card-value">${totalUsers}</div>
-              <div class="stat-card-label">Total Users</div>
-            </div>
-            <div class="stat-card animate-fade-in-up stagger-2">
-              <div class="stat-card-header">
-                <div class="stat-card-icon" style="background:rgba(99,102,241,0.1)">🏠</div>
-                <span class="stat-card-trend up">${verifiedListings} verified</span>
-              </div>
-              <div class="stat-card-value">${totalListings}</div>
-              <div class="stat-card-label">Total Listings</div>
-            </div>
-            <div class="stat-card animate-fade-in-up stagger-3">
-              <div class="stat-card-header">
-                <div class="stat-card-icon" style="background:rgba(245,158,11,0.1)">💰</div>
-                <span class="stat-card-trend up">+15%</span>
-              </div>
-              <div class="stat-card-value">₱${totalPayments.toLocaleString()}</div>
-              <div class="stat-card-label">Total Revenue</div>
-            </div>
-            <div class="stat-card animate-fade-in-up stagger-4">
-              <div class="stat-card-header">
-                <div class="stat-card-icon" style="background:rgba(255,107,107,0.1)">🛡️</div>
-              </div>
-              <div class="stat-card-value">${unverifiedLandlords.length}</div>
-              <div class="stat-card-label">Pending Verifications</div>
-            </div>
-          </div>
-
-          ${this.openReports ? `
-            <button class="reports-callout" onclick="Router.navigate('/admin/reports')">
-              <span>🚩 ${this.openReports} open report${this.openReports > 1 ? 's' : ''} to review</span>
-              <span>Review →</span>
-            </button>` : ''}
-
-          <!-- Payment Verification Queue -->
-          ${pendingPayments.length > 0 ? `
-            <div class="glass-card" style="margin-bottom:var(--space-6);border:1px solid rgba(99,102,241,0.3)">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-4)">
-                <h3 style="font-size:var(--font-lg);font-weight:700;color:var(--accent-lavender)">🔍 Payment Verification Queue (${pendingPayments.length})</h3>
-                <button class="btn btn-ghost btn-sm" onclick="Router.navigate('/payments')">View All</button>
-              </div>
-              ${pendingPayments.slice(0, 3).map(p => {
-                const tenant = USERS_DATA.find(u => u.id === p.tenantId);
-                const property = PROPERTIES_DATA.find(pr => pr.id === p.propertyId);
-                return `
-                  <div style="display:flex;align-items:center;justify-content:space-between;padding:var(--space-3);background:var(--bg-glass);border-radius:var(--radius-md);margin-bottom:var(--space-2)">
-                    <div>
-                      <div style="font-weight:600;font-size:var(--font-sm)">${tenant ? tenant.fullName : 'Unknown'} — ${p.month}</div>
-                      <div style="font-size:var(--font-xs);color:var(--text-muted)">${property ? property.title : 'Property'} • Via ${p.method}</div>
-                    </div>
-                    <div style="display:flex;align-items:center;gap:var(--space-2)">
-                      <span style="font-weight:700;color:var(--accent-lavender)">₱${p.amount.toLocaleString()}</span>
-                      ${p.proofUrl ? `<button class="btn btn-ghost btn-sm" onclick="PaymentsPage.viewProof('${p.id}')">🖼️</button>` : ''}
-                      <button class="btn btn-primary btn-sm" onclick="PaymentsPage.adminApprove('${p.id}')">✓ Approve</button>
-                      <button class="btn btn-danger btn-sm" onclick="PaymentsPage.adminReject('${p.id}')">✕</button>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          ` : ''}
-
-          <!-- New User Review Panel -->
-          ${unverifiedUsers.length > 0 ? `
-            <div class="glass-card" style="margin-bottom:var(--space-6);border:1px solid rgba(245,158,11,0.3)">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-4)">
-                <h3 style="font-size:var(--font-lg);font-weight:700;color:var(--accent-amber)">⚠️ New Users Awaiting Review (${unverifiedUsers.length})</h3>
-              </div>
-              ${unverifiedUsers.slice(0, 4).map(u => `
-                <div style="display:flex;align-items:center;justify-content:space-between;padding:var(--space-3);background:var(--bg-glass);border-radius:var(--radius-md);margin-bottom:var(--space-2)">
-                  <div style="display:flex;align-items:center;gap:var(--space-3)">
-                    <div style="width:36px;height:36px;border-radius:50%;background:var(--gradient-primary);display:flex;align-items:center;justify-content:center;font-weight:700;color:white;font-size:var(--font-xs)">${u.avatar}</div>
-                    <div>
-                      <div style="font-weight:600;font-size:var(--font-sm)">${u.fullName}</div>
-                      <div style="font-size:var(--font-xs);color:var(--text-muted)">${u.email} • ${u.role} • Joined ${u.createdAt}</div>
-                    </div>
-                  </div>
-                  <div style="display:flex;gap:var(--space-2)">
-                    <button class="btn btn-primary btn-sm" onclick="AdminDashboard.verifyUser('${u.id}')">✓ Approve</button>
-                    <button class="btn btn-ghost btn-sm" onclick="AdminDashboard.viewDocs('${u.id}', '${u.fullName}')">📄 View Docs</button>
-                    <button class="btn btn-danger btn-sm" onclick="AdminDashboard.removeUser('${u.id}')">✕ Reject</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          ` : ''}
-
-          <div class="dashboard-panels">
-            <!-- User Distribution -->
-            <div class="dashboard-panel">
-              <div class="dashboard-panel-header">
-                <h3 class="dashboard-panel-title">User Distribution</h3>
-              </div>
-              <div class="dashboard-panel-body">
-                ${Charts.donutChart([
-                  { label: 'Students', value: tenants, color: '#1F5C4B' },
-                  { label: 'Landlords', value: landlords, color: '#6366f1' },
-                  { label: 'Admins', value: 1, color: '#f59e0b' }
-                ])}
-              </div>
-            </div>
-
-            <!-- Landlord Verification Queue -->
-            <div class="dashboard-panel">
-              <div class="dashboard-panel-header">
-                <h3 class="dashboard-panel-title">Landlord Verifications</h3>
-              </div>
-              <div class="dashboard-panel-body">
-                ${unverifiedLandlords.map(u => `
-                  <div class="verification-item">
-                    <div class="user-table-avatar" style="background:var(--gradient-lavender)">${u.avatar}</div>
-                    <div class="verification-info">
-                      <div class="verification-name">${u.fullName}</div>
-                      <div class="verification-detail">Landlord • ${u.propertiesOwned?.length || 0} properties</div>
-                    </div>
-                    <div class="verification-actions">
-                      <button class="btn btn-primary btn-sm" onclick="AdminDashboard.verifyUser('${u.id}')">✓ Verify</button>
-                      <button class="btn btn-ghost btn-sm" onclick="AdminDashboard.viewDocs('${u.id}', '${u.fullName}')">📄 View Docs</button>
-                      <button class="btn btn-ghost btn-sm" onclick="AdminDashboard.removeUser('${u.id}')">✕</button>
-                    </div>
-                  </div>
-                `).join('')}
-                ${unverifiedLandlords.length === 0 ? '<div style="padding:2rem;text-align:center;color:var(--text-muted)">Queue is empty ✅</div>' : ''}
-              </div>
-            </div>
-          </div>
-
-          <!-- User Management Table -->
-          <div class="dashboard-panel full-width" style="grid-column:1/-1;margin-top:var(--space-6)">
-            <div class="dashboard-panel-header">
-              <h3 class="dashboard-panel-title">User Management</h3>
-              <div style="display:flex;gap:var(--space-3)">
-                <input type="text" class="form-input" placeholder="Search users..." style="width:220px" oninput="AdminDashboard.filterUsers(this.value)" id="admin-user-search" />
-              </div>
-            </div>
-            <div class="dashboard-panel-body" style="padding:0" id="admin-users-table">
-              ${this.renderUsersTable(USERS_DATA)}
-            </div>
-          </div>
-
-          <!-- Listing Approvals -->
-          <div class="dashboard-panel full-width" style="grid-column:1/-1;margin-top:var(--space-6)">
-            <div class="dashboard-panel-header">
-              <h3 class="dashboard-panel-title">Unverified Listings</h3>
-              <span class="badge badge-amber">${unverifiedListings.length} pending</span>
-            </div>
-            <div class="dashboard-panel-body" style="padding:0">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Property</th>
-                    <th>Landlord</th>
-                    <th>Price</th>
-                    <th>Type</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${unverifiedListings.map(p => {
-                    const landlord = USERS_DATA.find(u => u.id === p.landlordId);
-                    return `
-                      <tr>
-                        <td><span style="color:var(--text-primary);font-weight:500">${p.title}</span></td>
-                        <td>${landlord ? landlord.fullName : 'Unknown'}</td>
-                        <td>₱${p.price.toLocaleString()}/mo</td>
-                        <td><span class="badge badge-secondary">${p.type}</span></td>
-                        <td>
-                          <div class="user-table-actions">
-                            ${p.certificate ? `<button class="btn btn-ghost btn-sm" onclick="AdminDashboard.viewCert('${p.id}')">📜 View Cert</button>` : ''}
-                            <button class="btn btn-primary btn-sm" onclick="AdminDashboard.approveListing('${p.id}')">Approve</button>
-                            <button class="btn btn-danger btn-sm" onclick="AdminDashboard.removeListing('${p.id}')">Remove</button>
-                          </div>
-                        </td>
-                      </tr>
-                    `;
-                  }).join('')}
-                  ${unverifiedListings.length === 0 ? '<tr><td colspan="5" style="text-align:center;padding:2rem;color:var(--text-muted)">All listings verified ✅</td></tr>' : ''}
-                </tbody>
-              </table>
-            </div>
-          </div>
+      <section class="adm-block">
+        <h2>RoomMe in numbers</h2>
+        <div class="adm-stats">
+          ${stat(c.students.length, 'Students', '/admin/users')}
+          ${stat(c.landlords.length, 'Landlords', '/admin/users')}
+          ${stat(c.liveListings.length, 'Live listings', '/properties')}
+          ${stat('₱' + paidThrough.toLocaleString(), 'Paid through RoomMe', '/payments')}
         </div>
+        ${c.unconfirmed.length || c.suspended.length ? `<p class="adm-note">
+          ${c.unconfirmed.length ? `${c.unconfirmed.length} sign-up${c.unconfirmed.length > 1 ? 's' : ''} never confirmed their email.` : ''}
+          ${c.suspended.length ? `${c.suspended.length} account${c.suspended.length > 1 ? 's are' : ' is'} suspended.` : ''}
+          <a href="#/admin/users">See people</a></p>` : ''}
+      </section>`);
+  },
+
+  // ─── Verification: landlords' IDs and listings' papers ──────────────────
+  renderVerification() {
+    const c = this.counts();
+    const roomsOf = id => PROPERTIES_DATA.filter(p => p.landlordId === id && !p.deleted).length;
+    return this.shell('Verification', 'Checked landlords and listings get the Verified mark students look for.', `
+      <section class="adm-block">
+        <div class="adm-block-head"><h2>Landlords</h2><span class="adm-count">${c.landlordsToCheck.length}</span></div>
+        ${c.landlordsToCheck.length ? `<ul class="adm-list">${c.landlordsToCheck.map(u => {
+          const n = roomsOf(u.id);
+          return `<li>
+            ${this.person(u, ` · ${n} listing${n === 1 ? '' : 's'} · joined ${this.date(u.createdAt)}`)}
+            <div class="adm-actions">
+              <button class="btn btn-secondary btn-sm" onclick="AdminDashboard.viewDocs('${u.id}', '${escapeHtml(u.fullName).replace(/'/g, '&#39;')}')">See ID</button>
+              <button class="btn btn-primary btn-sm" onclick="AdminDashboard.verifyUser('${u.id}')">Mark ID checked</button>
+            </div>
+          </li>`; }).join('')}</ul>` : '<p class="adm-clear">Every landlord has been checked.</p>'}
+      </section>
+
+      <section class="adm-block">
+        <div class="adm-block-head"><h2>Listings</h2><span class="adm-count">${c.listingsToCheck.length}</span></div>
+        ${c.listingsToCheck.length ? `<ul class="adm-list">${c.listingsToCheck.map(p => {
+          const ll = USERS_DATA.find(u => u.id === p.landlordId);
+          return `<li>
+            <div class="adm-person"><div>
+              <a class="adm-name" href="#/property/${p.id}">${escapeHtml(p.title)}</a>
+              <div class="adm-sub">${ll ? escapeHtml(ll.fullName) : 'Unknown landlord'} · ${escapeHtml(p.type)} · ₱${Number(p.price).toLocaleString()}/mo</div>
+            </div></div>
+            <div class="adm-actions">
+              ${p.hasCertificate || p.certificate ? `<button class="btn btn-secondary btn-sm" onclick="AdminDashboard.viewCert('${p.id}')">See papers</button>` : '<span class="adm-sub">No papers uploaded</span>'}
+              <button class="btn btn-primary btn-sm" onclick="AdminDashboard.approveListing('${p.id}')">Mark verified</button>
+              <button class="btn btn-ghost btn-sm" onclick="AdminDashboard.hideListing('${p.id}')">Hide</button>
+            </div>
+          </li>`; }).join('')}</ul>` : '<p class="adm-clear">Every listing has been checked.</p>'}
+      </section>`);
+  },
+
+  // ─── People ─────────────────────────────────────────────────────────────
+  renderUsers() {
+    const c = this.counts();
+    const chips = [['all', 'Everyone', c.people.length], ['tenant', 'Students', c.students.length], ['landlord', 'Landlords', c.landlords.length],
+      ['unconfirmed', 'Email not confirmed', c.unconfirmed.length], ['suspended', 'Suspended', c.suspended.length]];
+    return this.shell('People', 'Everyone with a RoomMe account.', `
+      <div class="adm-tools">
+        <div class="chips" role="group" aria-label="Show">
+          ${chips.map(([k, l, n]) => `<button class="chip" aria-pressed="${this.usersFilter === k}" onclick="AdminDashboard.setUsersFilter('${k}')">${l} <span class="adm-chip-n">${n}</span></button>`).join('')}
+        </div>
+        <input type="search" class="form-input adm-search" id="admin-user-search" placeholder="Search name or email" aria-label="Search people" oninput="AdminDashboard.filterUsers(this.value)" />
       </div>
-    `;
+      <div class="adm-table-wrap" id="admin-users-table">${this.renderUsersTable(this.filteredUsers(''))}</div>`);
+  },
+
+  filteredUsers(query) {
+    const q = (query || '').trim().toLowerCase();
+    const f = this.usersFilter;
+    return USERS_DATA.filter(u => u.role !== 'admin' && !u.deactivated)
+      .filter(u => f === 'all' || (f === 'unconfirmed' ? !u.verified : f === 'suspended' ? u.banned : u.role === f))
+      .filter(u => !q || (u.fullName || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q))
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  },
+
+  setUsersFilter(k) {
+    this.usersFilter = k;
+    document.querySelectorAll('.adm-tools .chip').forEach((el, i) => el.setAttribute('aria-pressed', String(['all', 'tenant', 'landlord', 'unconfirmed', 'suspended'][i] === k)));
+    const q = document.getElementById('admin-user-search');
+    this.filterUsers(q ? q.value : '');
   },
 
   renderUsersTable(users) {
+    if (!users.length) return '<p class="adm-clear">No one matches.</p>';
     return `
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>User</th>
-            <th>Role</th>
-            <th>Status</th>
-            <th>Joined</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
+      <table class="adm-table">
+        <thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Joined</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
-          ${users.filter(u => u.role !== 'admin').map(u => `
-            <tr>
-              <td>
-                <div class="user-table-user">
-                  <div class="user-table-avatar" style="background:${u.role === 'tenant' ? 'var(--gradient-primary)' : 'var(--gradient-lavender)'}">${u.avatar || '??'}</div>
-                  <div>
-                    <div class="user-table-name">${u.fullName}</div>
-                    <div class="user-table-email">${u.email}</div>
-                  </div>
-                </div>
-              </td>
-              <td><span class="badge ${u.role === 'tenant' ? 'badge-primary' : 'badge-secondary'}">${u.role}</span></td>
-              <td>${u.deactivated ? '<span class="badge badge-secondary">Deleted</span>' : u.banned ? '<span class="badge badge-suspended" title="' + escapeHtml(u.bannedReason || '') + '">Suspended</span>' : u.verified ? '<span class="badge badge-verified">Verified</span>' : '<span class="badge badge-amber">Unverified</span>'}</td>
-              <td>${u.createdAt ? new Date(u.createdAt).toLocaleDateString() : 'N/A'}</td>
-              <td>
-                <div class="user-table-actions">
-                  ${u.deactivated ? '' : u.banned
-                    ? `<button class="btn btn-secondary btn-sm" onclick="AdminDashboard.unbanUser('${u.id}')">Restore</button>`
-                    : `<button class="btn btn-ghost btn-sm" style="color:var(--rose)" onclick="AdminDashboard.banUser('${u.id}')">Suspend</button>`}
-                  ${!u.verified && !u.deactivated ? `<button class="btn btn-primary btn-sm" onclick="AdminDashboard.verifyUser('${u.id}')">Verify</button>` : ''}
-                  <button class="btn btn-ghost btn-sm" onclick="AdminDashboard.viewDocs('${u.id}', '${u.fullName}')">📄 View Docs</button>
-                  <button class="btn btn-ghost btn-sm" style="color:var(--accent-coral)" onclick="AdminDashboard.removeUser('${u.id}')">Remove</button>
-                </div>
-              </td>
-            </tr>
-          `).join('')}
+          ${users.map(u => {
+            const name = escapeHtml(u.fullName).replace(/'/g, '&#39;');
+            return `<tr>
+              <td>${this.person(u)}</td>
+              <td>${u.role === 'tenant' ? 'Student' : 'Landlord'}</td>
+              <td>${this.status(u)}</td>
+              <td class="adm-nowrap">${this.date(u.createdAt)}</td>
+              <td><div class="adm-actions">
+                <button class="btn btn-ghost btn-sm" onclick="AdminDashboard.viewDocs('${u.id}', '${name}')">See ID</button>
+                ${u.banned
+                  ? `<button class="btn btn-secondary btn-sm" onclick="AdminDashboard.unbanUser('${u.id}')">Restore</button>`
+                  : `<button class="btn btn-ghost btn-sm adm-danger" onclick="AdminDashboard.banUser('${u.id}')">Suspend</button>`}
+                <button class="btn btn-ghost btn-sm adm-danger" onclick="AdminDashboard.removeUser('${u.id}')">Delete</button>
+              </div></td>
+            </tr>`; }).join('')}
         </tbody>
-      </table>
-    `;
+      </table>`;
   },
 
   filterUsers(query) {
-    const filtered = USERS_DATA.filter(u =>
-      u.fullName.toLowerCase().includes(query.toLowerCase()) ||
-      u.email.toLowerCase().includes(query.toLowerCase()) ||
-      u.role.toLowerCase().includes(query.toLowerCase())
-    );
-    document.getElementById('admin-users-table').innerHTML = this.renderUsersTable(filtered);
+    const el = document.getElementById('admin-users-table');
+    if (el) el.innerHTML = this.renderUsersTable(this.filteredUsers(query));
   },
 
   async verifyUser(userId) {
     try {
       await API.put(`/users/${userId}/verify`);
-      Toast.success('User Verified', `User has been verified successfully`);
+      Toast.success('ID checked', 'They now show the Verified mark.');
       Router.refresh();
     } catch (e) {
       Toast.error('Verification Failed', e.message);
@@ -292,7 +224,7 @@ const AdminDashboard = {
     try {
       const docs = await API.get(`/users/${userId}/documents`);
       if (!docs || docs.length === 0) {
-        Toast.warning('No Documents', `${userName} has not uploaded any verification documents yet.`);
+        Toast.warning('No ID yet', `${userName} hasn't uploaded an ID.`);
         return;
       }
       
@@ -313,12 +245,12 @@ const AdminDashboard = {
         </div>
       `}).join('');
 
-      Modal.show(`Documents for ${userName}`, `
+      Modal.show(`ID for ${userName}`, `
         <div style="max-height: 400px; overflow-y: auto; padding-right: var(--space-2)">
           ${docsHtml}
         </div>
         <div style="margin-top: var(--space-4); display: flex; gap: var(--space-3);">
-          <button class="btn btn-primary w-full" onclick="AdminDashboard.verifyUser('${userId}'); Modal.close()">✓ Approve User</button>
+          <button class="btn btn-primary w-full" onclick="AdminDashboard.verifyUser('${userId}'); Modal.close()">Mark ID checked</button>
         </div>
       `);
     } catch (e) {
@@ -327,10 +259,10 @@ const AdminDashboard = {
   },
 
   removeUser(userId) {
-    Modal.confirm('Remove User', 'Are you sure you want to remove this user? This action cannot be undone.', async () => {
+    Modal.confirm('Delete this account?', 'Their account is removed from RoomMe. This can\'t be undone. To pause an account instead, suspend it.', async () => {
       try {
         await API.delete(`/users/${userId}`);
-        Toast.success('User Removed', `User has been removed from the system`);
+        Toast.success('Account deleted', '');
         Router.refresh();
       } catch (e) {
         Toast.error('Removal Failed', e.message);
@@ -359,18 +291,18 @@ const AdminDashboard = {
       certHtml = `<img src="${p.certificate}" alt="Property Certificate" style="width:100%;max-height:450px;object-fit:contain;border-radius:var(--radius-lg);background:#111;">`;
     }
 
-    Modal.show(`Certificate: ${p.title}`, `
+    Modal.show(`Papers for ${escapeHtml(p.title)}`, `
       <div style="text-align:center;margin-bottom:var(--space-4)">
         ${certHtml}
       </div>
-      <button class="btn btn-primary w-full" onclick="AdminDashboard.approveListing('${propId}'); Modal.close()">✓ Approve Listing</button>
+      <button class="btn btn-primary w-full" onclick="AdminDashboard.approveListing('${propId}'); Modal.close()">Mark verified</button>
     `);
   },
 
   async approveListing(propId) {
     try {
       await API.put(`/properties/${propId}`, { verified: 1 });
-      Toast.success('Listing Approved', `Property is now verified`);
+      Toast.success('Listing verified', 'It now shows the Verified mark.');
       Router.refresh();
     } catch (e) {
       Toast.error('Approval Failed', e.message);
@@ -396,16 +328,7 @@ const AdminDashboard = {
     try { reports = await API.get('/reports' + (this.reportsView === 'closed' ? '?status=closed' : '')); }
     catch (e) { failed = e.message; }
     const when = d => new Date(d).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    return `
-      <div class="dashboard-layout">
-        ${Sidebar.render('sidebar', 'admin')}
-        <div class="dashboard-main">
-          <div class="dashboard-page-header">
-            <div>
-              <h1 class="dashboard-page-title">Reports</h1>
-              <p class="dashboard-page-subtitle">Listings and people that users flagged. Hiding or suspending closes every open report about them.</p>
-            </div>
-          </div>
+    return this.shell('Reports', 'Listings and people that students flagged. Hiding or suspending closes every open report about them.', `
           <div class="chips" role="group" aria-label="Show" style="margin-bottom:18px">
             <button class="chip" aria-pressed="${this.reportsView === 'open'}" onclick="AdminDashboard.showReports('open')">Open${this.openReports ? ` (${this.openReports})` : ''}</button>
             <button class="chip" aria-pressed="${this.reportsView === 'closed'}" onclick="AdminDashboard.showReports('closed')">Closed</button>
@@ -413,9 +336,7 @@ const AdminDashboard = {
           ${failed ? `<div class="home-empty"><p>${escapeHtml(failed)}</p></div>` : ''}
           ${!failed && !reports.length ? `<div class="home-empty"><h2>${this.reportsView === 'open' ? 'Nothing to review' : 'No closed reports yet'}</h2>
             <p>${this.reportsView === 'open' ? 'New reports show up here, and you get a notification for each one.' : ''}</p></div>` : ''}
-          <ul class="report-list">${reports.map(r => this.reportItem(r, when)).join('')}</ul>
-        </div>
-      </div>`;
+          <ul class="report-list">${reports.map(r => this.reportItem(r, when)).join('')}</ul>`);
   },
 
   reportItem(r, when) {

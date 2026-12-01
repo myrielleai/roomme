@@ -24,7 +24,7 @@ const Auth = {
       Realtime.connect();
       return { success: true, user: data.user };
     } catch (e) {
-      return { success: false, message: e.message };
+      return { success: false, message: e.message, requiresVerification: !!(e.data && e.data.requiresVerification), email: e.data && e.data.email };
     }
   },
 

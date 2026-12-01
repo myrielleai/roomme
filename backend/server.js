@@ -24,15 +24,20 @@ const corsOrigin = allowedOrigins.length ? allowedOrigins : '*';
 app.use(cors({ origin: corsOrigin }));
 app.set('trust proxy', 1); // Render sits behind a proxy; needed for per-visitor rate limits
 
-// Slow down password guessing and email spam on the sign-in endpoints
-const rateLimit = require('express-rate-limit');
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false,
-  message: { error: 'Too many attempts. Please wait 15 minutes and try again.' },
-});
-['/api/auth/login', '/api/auth/register', '/api/auth/resend-otp', '/api/auth/forgot-password', '/api/auth/reset-password', '/api/auth/verify-email']
-  .forEach(p => app.use(p, authLimiter));
 app.use(express.json({ limit: '10mb' }));
+
+// Slow down password guessing and email spam on the sign-in endpoints.
+// Counted per person (network + email), so one busy campus Wi-Fi, where everyone
+// shares an IP, doesn't lock out every student. A looser per-network cap stops floods.
+const rateLimit = require('express-rate-limit');
+const tooMany = { error: 'Too many attempts. Please wait 15 minutes and try again.' };
+const perPerson = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, message: tooMany,
+  keyGenerator: req => `${req.ip}|${String((req.body && req.body.email) || '').trim().toLowerCase()}`,
+});
+const perNetwork = rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: 'draft-7', legacyHeaders: false, message: tooMany });
+['/api/auth/login', '/api/auth/register', '/api/auth/resend-otp', '/api/auth/forgot-password', '/api/auth/reset-password', '/api/auth/verify-email']
+  .forEach(p => app.use(p, perNetwork, perPerson));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Serve uploaded files

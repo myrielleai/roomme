@@ -102,28 +102,22 @@ const Sidebar = {
         }
       ];
     } else if (role === 'admin') {
-      const pendingVerifications = USERS_DATA.filter(u => !u.verified && u.role !== 'admin').length;
-      const pendingPayments = PAYMENTS_DATA.filter(p => p.status === 'Pending Verification').length;
+      const c = AdminDashboard.counts();
       return [
         {
-          label: 'Overview',
+          label: 'Admin',
           items: [
-            { icon: '📊', label: 'Dashboard', route: '/dashboard' },
-            { icon: '👥', label: 'User Management', route: '/admin/users' },
+            { icon: '📊', label: 'Overview', route: '/dashboard' },
+            { icon: '🛡️', label: 'Verification', route: '/admin/verification', badge: c.toCheck || null },
+            { icon: '🚩', label: 'Reports', route: '/admin/reports', badge: AdminDashboard.openReports || null },
+            { icon: '💳', label: 'Payments', route: '/payments', badge: c.receipts.length || null },
+            { icon: '👥', label: 'People', route: '/admin/users' },
           ]
         },
         {
-          label: 'Moderation',
+          label: 'RoomMe',
           items: [
             { icon: '🏠', label: 'Listings', route: '/properties' },
-            { icon: '🛡️', label: 'Verification Queue', route: '/admin/verification', badge: pendingVerifications || null },
-            { icon: '💳', label: 'Payment Monitor', route: '/payments', badge: pendingPayments || null },
-            { icon: '🚩', label: 'Reports', route: '/admin/reports', badge: (typeof AdminDashboard !== 'undefined' && AdminDashboard.openReports) || null },
-          ]
-        },
-        {
-          label: 'System',
-          items: [
             { icon: '💬', label: 'Messages', route: '/messages' },
           ]
         }

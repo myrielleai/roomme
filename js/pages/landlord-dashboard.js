@@ -74,6 +74,13 @@ const LandlordDashboard = {
             <button type="button" class="btn btn-secondary" style="white-space:nowrap" onclick="LandlordDashboard.findAddress()">📍 Find</button>
           </div>
           <div class="pin-picker-results" id="pin-results"></div>
+          <small style="color:var(--text-muted)">Only you, RoomMe, and the student you accept see this exact address.</small>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="new-prop-public">What students see as the address</label>
+          <input type="text" class="form-input" id="new-prop-public" maxlength="120"
+            placeholder="e.g. Avida Towers Sola, Tower 2  ·  or  Near Dapitan St, Sampaloc" />
+          <small style="color:var(--text-muted)">For a condo, the building or tower is enough. Leave out your unit or house number. If you leave this blank, students only see the city.</small>
         </div>
         <div class="form-group">
           <label class="form-label">Pin on Map <span style="color:var(--text-muted);font-weight:400">— click the map or drag the pin to the exact spot</span></label>
@@ -222,6 +229,7 @@ const LandlordDashboard = {
     const fd = new FormData();
     fd.append('title', document.getElementById('new-prop-title').value);
     fd.append('address', address);
+    fd.append('publicAddress', document.getElementById('new-prop-public').value.trim());
     fd.append('location', this._pinCity || address.split(',').pop()?.trim() || 'Manila');
     const lat = document.getElementById('new-prop-lat').value;
     const lng = document.getElementById('new-prop-lng').value;

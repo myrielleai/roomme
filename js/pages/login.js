@@ -2,44 +2,34 @@
 const LoginPage = {
   render() {
     return `
-      <div class="auth-page page-transition">
-        <div class="auth-card">
-          <div class="auth-header">
-            <div class="auth-logo">🏠</div>
-            <h1 class="auth-title">Welcome Back</h1>
-            <p class="auth-subtitle">Sign in to your RoomMe account</p>
+      <div class="su-page">
+        <div class="su-card su-narrow">
+          <div class="su-head">
+            <h1>Welcome back</h1>
+            <p>Log in to your RoomMe account.</p>
           </div>
-          <form class="auth-form" onsubmit="LoginPage.handleSubmit(event)">
+          <form class="su-form" onsubmit="LoginPage.handleSubmit(event)">
             <div class="form-group">
-              <label class="form-label">Email Address</label>
-              <input type="email" class="form-input" id="login-email" placeholder="you@university.edu" required />
+              <label class="form-label" for="login-email">Email</label>
+              <input type="email" class="form-input" id="login-email" autocomplete="email" placeholder="you@school.edu.ph" required />
             </div>
             <div class="form-group">
-              <label class="form-label">Password</label>
-              <input type="password" class="form-input" id="login-password" placeholder="Enter your password" required />
+              <div style="display:flex;justify-content:space-between;align-items:baseline">
+                <label class="form-label" for="login-password">Password</label>
+                <button type="button" class="btn btn-ghost btn-sm" style="padding:0" onclick="LoginPage.forgotPassword()">Forgot password?</button>
+              </div>
+              <input type="password" class="form-input" id="login-password" autocomplete="current-password" required />
             </div>
-            <div style="display:flex;justify-content:space-between;align-items:center">
-              <label style="display:flex;align-items:center;gap:0.5rem;font-size:var(--font-sm);color:var(--text-secondary);cursor:pointer">
-                <input type="checkbox" style="accent-color:var(--accent-primary)" /> Remember me
-              </label>
-              <a onclick="LoginPage.forgotPassword()" style="font-size:var(--font-sm);color:var(--accent-primary);cursor:pointer">Forgot password?</a>
-            </div>
-            <button type="submit" class="btn btn-primary btn-lg w-full" id="login-btn">Sign In</button>
+            <button type="submit" class="btn btn-primary btn-lg w-full" id="login-btn">Log in</button>
             <div id="demo-logins" hidden>
-            <div class="auth-divider">or try a demo account</div>
-            <div style="display:flex;gap:var(--space-3)">
-              <button type="button" class="btn btn-secondary w-full" onclick="LoginPage.quickLogin('tenant')">
-                Student demo
-              </button>
-              <button type="button" class="btn btn-secondary w-full" onclick="LoginPage.quickLogin('landlord')">
-                Landlord demo
-              </button>
-            </div>
+              <div class="auth-divider">or try a demo account</div>
+              <div style="display:flex;gap:10px">
+                <button type="button" class="btn btn-secondary w-full" onclick="LoginPage.quickLogin('tenant')">Student demo</button>
+                <button type="button" class="btn btn-secondary w-full" onclick="LoginPage.quickLogin('landlord')">Landlord demo</button>
+              </div>
             </div>
           </form>
-          <div class="auth-footer">
-            Don't have an account? <a onclick="Router.navigate('/register')">Sign Up</a>
-          </div>
+          <p class="su-foot">New to RoomMe? <a href="#/register">Create an account</a></p>
         </div>
       </div>
     `;
@@ -52,37 +42,86 @@ const LoginPage = {
     const password = document.getElementById('login-password').value;
 
     btn.disabled = true;
-    btn.textContent = 'Signing in...';
+    btn.textContent = 'Logging in…';
 
     const result = await Auth.login(email, password);
     if (result.success) {
       Toast.success('Welcome Back!', `Signed in as ${result.user.fullName}`);
       Router.navigate('/dashboard');
+    } else if (result.requiresVerification) {
+      // Signed up but never entered the email code: send a fresh one and finish here
+      let demo = null, wait = 60;
+      try { const r = await API.post('/auth/resend-otp', { email: result.email }); demo = r.otp; }
+      catch (e) { wait = (e.data && e.data.wait) || 0; }
+      Toast.info('One more step', 'Enter the code we emailed you to finish signing up.');
+      VerifyEmailPage.start(result.email, demo || sessionStorage.getItem('devOtp'), wait);
     } else {
-      Toast.error('Login Failed', result.message);
+      Toast.error("Couldn't log in", result.message);
       btn.disabled = false;
-      btn.textContent = 'Sign In';
+      btn.textContent = 'Log in';
     }
   },
 
+  // Forgot password: email a code, then set a new password with it
   forgotPassword() {
-    Modal.show('Reset Password', `
-      <div style="text-align:center;padding:var(--space-4)">
-        <div style="font-size:3rem;margin-bottom:var(--space-4)">🔒</div>
-        <h3 style="margin-bottom:var(--space-3)">Need to Reset Your Password?</h3>
-        <p style="color:var(--text-secondary);font-size:var(--font-sm);margin-bottom:var(--space-5)">
-          For security reasons, password resets are handled by an administrator.<br><br>
-          Please contact admin to reset your password:
-        </p>
-        <div style="background:var(--bg-glass);border:1px solid var(--border-color);border-radius:var(--radius-md);padding:var(--space-4);margin-bottom:var(--space-4)">
-          <div style="font-size:var(--font-lg);font-weight:700;">admin@roomme.com</div>
-          <div style="font-size:var(--font-sm);color:var(--text-muted);margin-top:var(--space-1)">RoomMe Administrator</div>
-        </div>
-        <button class="btn btn-primary w-full" onclick="Modal.close()">Got It</button>
-      </div>
-    `);
+    const typed = (document.getElementById('login-email') || {}).value || '';
+    Modal.show('Reset your password', `
+      <form onsubmit="LoginPage.sendReset(event)" class="su-form" style="gap:14px">
+        <p style="color:var(--ink-2)">Enter your account email. We'll send a 6-digit code to reset your password.</p>
+        <div class="form-group"><label class="form-label" for="fp-email">Email</label>
+          <input class="form-input" id="fp-email" type="email" autocomplete="email" required value="${escapeHtml(typed)}" /></div>
+        <p class="su-error" id="fp-error" role="alert" hidden></p>
+        <button class="btn btn-primary w-full" id="fp-send" type="submit">Send code</button>
+      </form>`);
   },
 
+  async sendReset(e) {
+    e.preventDefault();
+    const email = document.getElementById('fp-email').value.trim().toLowerCase();
+    const btn = document.getElementById('fp-send');
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const r = await API.post('/auth/forgot-password', { email });
+      this.resetStep(email, r.otp);
+    } catch (err) {
+      const box = document.getElementById('fp-error');
+      box.textContent = err.message; box.hidden = false;
+      btn.disabled = false; btn.textContent = 'Send code';
+    }
+  },
+
+  resetStep(email, demo) {
+    Modal.show('Reset your password', `
+      <form onsubmit="LoginPage.doReset(event, '${escapeHtml(email)}')" class="su-form" style="gap:14px">
+        <p style="color:var(--ink-2)">If <strong>${escapeHtml(email)}</strong> has a RoomMe account, a code is on its way. Check Spam too.</p>
+        ${demo ? `<div class="su-demo">Demo mode (email isn't set up). Your code is <strong>${escapeHtml(demo)}</strong></div>` : ''}
+        <div class="form-group"><label class="form-label" for="fp-code">6-digit code</label>
+          <input class="form-input su-code" id="fp-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required /></div>
+        <div class="form-group"><label class="form-label" for="fp-pass">New password</label>
+          <input class="form-input" id="fp-pass" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required /></div>
+        <p class="su-error" id="fp-error" role="alert" hidden></p>
+        <button class="btn btn-primary w-full" id="fp-save" type="submit">Change password</button>
+      </form>`);
+  },
+
+  async doReset(e, email) {
+    e.preventDefault();
+    const btn = document.getElementById('fp-save');
+    const box = document.getElementById('fp-error');
+    const newPassword = document.getElementById('fp-pass').value;
+    if (newPassword.length < 8) { box.textContent = 'Use at least 8 characters.'; box.hidden = false; return; }
+    btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      await API.post('/auth/reset-password', { email, otp: document.getElementById('fp-code').value, newPassword });
+      Modal.close();
+      Toast.success('Password changed', 'Log in with your new password.');
+      const f = document.getElementById('login-email'); if (f) f.value = email;
+      const p = document.getElementById('login-password'); if (p) { p.value = ''; p.focus(); }
+    } catch (err) {
+      box.textContent = err.message; box.hidden = false;
+      btn.disabled = false; btn.textContent = 'Change password';
+    }
+  },
 
   // Show the demo buttons only if this server allows them (DEMO_LOGINS env)
   afterRender() {

@@ -26,7 +26,12 @@ router.get('/', requireAuth, (req, res) => {
   const enriched = apps.map(a => {
     const tenant = db.prepare('SELECT id, fullName, avatar, photo, university, yearLevel, verificationBadge, phoneVerified FROM users WHERE id = ?').get(a.tenantId);
     if (tenant) tenant.phoneVerified = !!tenant.phoneVerified;
-    const property = db.prepare('SELECT id, title, address, type, price FROM properties WHERE id = ?').get(a.propertyId);
+    const property = db.prepare('SELECT id, title, address, publicAddress, location, type, price FROM properties WHERE id = ?').get(a.propertyId);
+    // Students only get the exact address once they're accepted into the room
+    if (property && req.user.role === 'tenant' && !['Accepted', 'Approved', 'Moving Out'].includes(a.status)) {
+      property.address = (property.publicAddress && property.publicAddress.trim()) || property.location;
+    }
+    if (property) { delete property.publicAddress; delete property.location; }
     const c = db.prepare('SELECT id, status, terms, tenantSignedAt FROM contracts WHERE applicationId = ?').get(a.id);
     const contract = c ? { id: c.id, status: c.status, endDate: JSON.parse(c.terms).endDate, tenantSignedAt: c.tenantSignedAt } : null;
     return { ...a, tenant, property, contract };
