@@ -37,6 +37,9 @@ const PropertyDetailPage = {
             </button>`).join('')}
         </div>`;
 
+    // One room at a time: renting (or signed for) another room means no new applications
+    const myHome = user && user.role === 'tenant' ? APPLICATIONS_DATA.find(a => a.tenantId === user.id && a.propertyId !== p.id
+      && (a.status === 'Approved' || (a.status === 'Accepted' && a.contract && a.contract.status === 'signed'))) : null;
     const primaryAction = isOwnListing ? '' :
       !user ? `<button class="btn btn-primary" onclick="Router.requireLogin()">Log in to apply</button>` :
       user.role !== 'tenant' ? '' :
@@ -48,6 +51,8 @@ const PropertyDetailPage = {
            <button class="btn btn-primary" onclick="Router.navigate('/contract/${myApp.id}')">Review and sign contract</button>`
         : `<div class="applied-note">${myApp.status === 'Moving Out' ? "You're moving out of this room." : 'You rent this room.'}</div>
            <button class="btn btn-secondary" onclick="Router.navigate('/applications')">Manage your tenancy</button>`) :
+      myHome ? `<div class="applied-note">You already have a room. You can apply for another once you give move-out notice.</div>
+           <button class="btn btn-secondary" onclick="Router.navigate('/applications')">Manage your tenancy</button>` :
       p.availableSlots === 0 ? `<button class="btn btn-secondary" disabled>No slots open right now</button>` :
       `<button class="btn btn-primary" onclick="PropertyDetailPage.apply('${p.id}')">Apply for this room</button>`;
 

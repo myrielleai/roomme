@@ -50,6 +50,11 @@ router.post('/', requireAuth, (req, res) => {
   if (property.listed === 0) return res.status(409).json({ error: "The landlord isn't taking applications for this room right now" });
   if (property.availableSlots <= 0) return res.status(409).json({ error: 'This room is full right now' });
 
+  // One room at a time: no new applications while renting (or signed for) another room
+  const home = T.currentHome(req.user.id);
+  if (home && home.propertyId !== propertyId) {
+    return res.status(409).json({ error: `You already have a room ("${home.title}"). You can apply for another once you give move-out notice.` });
+  }
   // A rejected, withdrawn or finished application doesn't stop a new one
   const open = db.prepare(`SELECT status FROM applications WHERE tenantId = ? AND propertyId = ? AND status IN ('Pending','Accepted','Approved','Moving Out')`).get(req.user.id, propertyId);
   if (open) {
@@ -152,6 +157,8 @@ router.post('/:id/contract/sign', requireAuth, (req, res) => {
   if (!isTenant) return res.status(403).json({ error: 'Only the student signs here' });
   const contract = C.forApplication(app.id);
   if (!contract || app.status !== 'Accepted' || contract.status !== 'sent') return res.status(409).json({ error: 'This contract is not waiting for your signature' });
+  const home = T.currentHome(req.user.id, app.id);
+  if (home) return res.status(409).json({ error: `You already have a room ("${home.title}"). Decline this contract, or give move-out notice first.` });
   if (req.body.agree !== true) return res.status(400).json({ error: 'Tick the box to confirm you agree to the contract' });
   if (!C.sameName(req.body.signature, req.user.fullName)) {
     return res.status(400).json({ error: `Sign by typing your full name exactly as it appears on your profile: ${req.user.fullName}` });

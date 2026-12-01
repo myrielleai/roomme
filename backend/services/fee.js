@@ -36,6 +36,19 @@ function confirmTenancy(app, property, terms) {
   // One move-in bill: 1 month advance + 2 months deposit, due on move-in day.
   // Monthly rent bills start the month after (see ensureMonthlyRent in services/tenancy.js).
   insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, terms.advance + terms.deposit, MOVE_IN_LABEL, terms.startDate, 'Pending', now);
+  // They have a room now: withdraw their other open applications and unsigned offers
+  const others = db.prepare(`SELECT a.id, a.status, a.propertyId, a.landlordId, p.title FROM applications a JOIN properties p ON p.id = a.propertyId
+    WHERE a.tenantId = ? AND a.id != ? AND a.status IN ('Pending','Accepted')`).all(app.tenantId, app.id);
+  const who = db.prepare('SELECT fullName FROM users WHERE id = ?').get(app.tenantId);
+  for (const o of others) {
+    db.prepare("UPDATE applications SET status = 'Withdrawn', updatedAt = ? WHERE id = ?").run(now, o.id);
+    if (o.status === 'Accepted') {
+      db.prepare("UPDATE contracts SET status = 'void' WHERE applicationId = ?").run(o.id);
+      require('./tenancy').freeSlot(o.propertyId); // the offer was holding a slot
+    }
+    createNotification({ userId: o.landlordId, type: 'application', icon: '↩️', iconBg: 'rgba(200,67,58,0.1)',
+      title: 'Application withdrawn', message: `${who ? who.fullName : 'A student'} took another room, so their application for "${o.title}" was withdrawn.`, link: '/applications' });
+  }
   const tenant = db.prepare('SELECT fullName FROM users WHERE id = ?').get(app.tenantId);
   createNotification({ userId: property.landlordId, type: 'application', icon: '✅', iconBg: 'rgba(31,92,75,0.1)',
     title: 'New tenant confirmed', message: `${tenant ? tenant.fullName : 'Your tenant'} signed the contract for "${property.title}". Move-in is set.`, link: '/contract/' + app.id });

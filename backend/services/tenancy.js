@@ -67,9 +67,18 @@ function hasActiveTenancy(userId) {
     WHERE a.status IN ('Accepted','Approved','Moving Out') AND (a.tenantId = ? OR a.landlordId = ?) LIMIT 1`).get(userId, userId);
 }
 
+// The room a student already has: renting it now, or signed a contract for it (waiting on the fee).
+// A student who gave move-out notice ('Moving Out') may line up their next place, so that doesn't count.
+function currentHome(tenantId, exceptAppId) {
+  return db.prepare(`SELECT a.*, p.title FROM applications a JOIN properties p ON p.id = a.propertyId
+    WHERE a.tenantId = ? AND a.id != ? AND (a.status = 'Approved'
+      OR (a.status = 'Accepted' AND EXISTS (SELECT 1 FROM contracts c WHERE c.applicationId = a.id AND c.status = 'signed')))
+    LIMIT 1`).get(tenantId, exceptAppId || '');
+}
+
 // Give a reserved or occupied slot back to the listing (never above capacity)
 function freeSlot(propertyId) {
   db.prepare('UPDATE properties SET availableSlots = MIN(capacity, availableSlots + 1), available = 1 WHERE id = ?').run(propertyId);
 }
 
-module.exports = { freeSlot, ACTIVE, OPEN, today, isoDate, ensureMonthlyRent, cancelRentAfter, hasActiveTenancy };
+module.exports = { currentHome, freeSlot, ACTIVE, OPEN, today, isoDate, ensureMonthlyRent, cancelRentAfter, hasActiveTenancy };
