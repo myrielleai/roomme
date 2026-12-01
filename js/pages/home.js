@@ -105,6 +105,7 @@ const Home = {
     if (m === 'RoomMe service fee') return m;
     if (m.startsWith('Rent for ')) return 'rent for ' + m.slice(9);
     if (/^\w+ \d{4}$/.test(m)) return 'rent for ' + m;
+    if (m.startsWith('Move-in payment')) return 'move-in payment (advance + deposit)';
     return m.toLowerCase().replace('1st month advance', 'advance').replace('security deposit (pt 1)', 'deposit, part 1').replace('security deposit (pt 2)', 'deposit, part 2');
   },
 

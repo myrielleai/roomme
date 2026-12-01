@@ -230,7 +230,17 @@ const PropertiesListPage = {
     if (school) {
       L.marker([school.lat, school.lng], { icon: Geo.pin('school'), zIndexOffset: 1000 }).addTo(map)
         .bindTooltip(escapeHtml(school.name), { direction: 'top', offset: [0, -30] });
-      bounds.push([school.lat, school.lng]);
+      // Focus on the picked school and the rooms around it (within 3 km, closest 6).
+      // Rooms farther away stay on the map; people can drag or zoom out to see them.
+      const nearby = properties.filter(p => Geo.hasCoords(p))
+        .map(p => ({ p, km: Geo.km(p, school) }))
+        .filter(x => x.km <= 3)
+        .sort((a, b) => a.km - b.km)
+        .slice(0, 6)
+        .map(x => [x.p.lat, x.p.lng]);
+      if (nearby.length) map.fitBounds([[school.lat, school.lng], ...nearby], { padding: [40, 40], maxZoom: 16 });
+      else map.setView([school.lat, school.lng], 15);
+      return;
     }
     if (bounds.length) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
   },

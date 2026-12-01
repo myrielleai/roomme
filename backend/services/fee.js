@@ -6,7 +6,8 @@ const db = require('../database');
 const { createNotification, notifyAdmins } = require('./notify');
 
 const FEE_LABEL = 'RoomMe service fee';
-const FEE_PAYEE = 'roomme'; // stands in for a landlord id on fee bills, so only admins can confirm them
+const FEE_PAYEE = 'roomme';
+const MOVE_IN_LABEL = 'Move-in payment (1 month advance + 2 months deposit)'; // stands in for a landlord id on fee bills, so only admins can confirm them
 
 function amount() {
   const n = Number(process.env.SERVICE_FEE ?? 199);
@@ -32,9 +33,9 @@ function confirmTenancy(app, property, terms) {
   const now = new Date().toISOString();
   db.prepare("UPDATE applications SET status = 'Approved', updatedAt = ? WHERE id = ?").run(now, app.id);
   const insert = db.prepare('INSERT INTO payments (id, tenantId, landlordId, propertyId, amount, month, dueDate, status, createdAt) VALUES (?,?,?,?,?,?,?,?,?)');
-  insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, terms.advance, '1st Month Advance', terms.startDate, 'Pending', now);
-  insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, terms.deposit / 2, 'Security Deposit (Pt 1)', terms.startDate, 'Pending', now);
-  insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, terms.deposit / 2, 'Security Deposit (Pt 2)', terms.startDate, 'Pending', now);
+  // One move-in bill: 1 month advance + 2 months deposit, due on move-in day.
+  // Monthly rent bills start the month after (see ensureMonthlyRent in services/tenancy.js).
+  insert.run('pay_' + uuid(), app.tenantId, property.landlordId, app.propertyId, terms.advance + terms.deposit, MOVE_IN_LABEL, terms.startDate, 'Pending', now);
   const tenant = db.prepare('SELECT fullName FROM users WHERE id = ?').get(app.tenantId);
   createNotification({ userId: property.landlordId, type: 'application', icon: '✅', iconBg: 'rgba(31,92,75,0.1)',
     title: 'New tenant confirmed', message: `${tenant ? tenant.fullName : 'Your tenant'} signed the contract for "${property.title}". Move-in is set.`, link: '/contract/' + app.id });
@@ -57,4 +58,4 @@ function notifyFeeSubmitted(tenantName, payment) {
     message: `${tenantName} sent the ₱${payment.amount} service fee. Check the receipt and confirm.`, link: '/payments' });
 }
 
-module.exports = { FEE_LABEL, FEE_PAYEE, amount, payTo, isFee, createFor, confirmTenancy, onFeePaid, notifyFeeSubmitted };
+module.exports = { MOVE_IN_LABEL, FEE_LABEL, FEE_PAYEE, amount, payTo, isFee, createFor, confirmTenancy, onFeePaid, notifyFeeSubmitted };

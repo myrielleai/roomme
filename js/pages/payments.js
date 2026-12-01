@@ -86,10 +86,10 @@ const PaymentsPage = {
         ` : ''}
 
         <!-- Outstanding Move-In Costs (Deposits & Advance) -->
-        ${[...overdue, ...pending].filter(p => p.month.includes('Deposit') || p.month.includes('Advance')).length > 0 ? `
+        ${[...overdue, ...pending].filter(p => /Deposit|Advance|Move-in/i.test(p.month)).length > 0 ? `
           <div class="glass-card" style="margin-bottom:var(--space-8); border:1px solid rgba(31,92,75,0.3)">
             <h3 style="font-size:var(--font-lg);font-weight:700;margin-bottom:var(--space-5);color:var(--accent-primary)">📦 Move-In Costs & Deposits</h3>
-            ${[...overdue, ...pending].filter(p => p.month.includes('Deposit') || p.month.includes('Advance')).map(p => {
+            ${[...overdue, ...pending].filter(p => /Deposit|Advance|Move-in/i.test(p.month)).map(p => {
               const property = PROPERTIES_DATA.find(pr => pr.id === p.propertyId);
               const tenant = user.role !== 'tenant' ? USERS_DATA.find(u => u.id === p.tenantId) : null;
               return `
@@ -117,10 +117,10 @@ const PaymentsPage = {
         ` : ''}
 
         <!-- Outstanding Regular Rent -->
-        ${[...overdue, ...pending].filter(p => !p.month.includes('Deposit') && !p.month.includes('Advance')).length > 0 ? `
+        ${[...overdue, ...pending].filter(p => !/Deposit|Advance|Move-in/i.test(p.month)).length > 0 ? `
           <div class="glass-card" style="margin-bottom:var(--space-8)">
             <h3 style="font-size:var(--font-lg);font-weight:700;margin-bottom:var(--space-5)">Outstanding Regular Rent</h3>
-            ${[...overdue, ...pending].filter(p => !p.month.includes('Deposit') && !p.month.includes('Advance')).map(p => {
+            ${[...overdue, ...pending].filter(p => !/Deposit|Advance|Move-in/i.test(p.month)).map(p => {
               const property = PROPERTIES_DATA.find(pr => pr.id === p.propertyId);
               const tenant = user.role !== 'tenant' ? USERS_DATA.find(u => u.id === p.tenantId) : null;
               return `
