@@ -46,8 +46,8 @@ const LoginPage = {
     btn.disabled = true;
     btn.textContent = 'Logging in…';
 
-    if (!Human.ready('login-human')) {
-      this.loginError("Hold on a second, we're checking you're not a robot.");
+    if (!(await Human.ready('login-human'))) {
+      this.loginError(Human.problem('login-human'));
       btn.disabled = false; btn.textContent = 'Log in';
       return;
     }
@@ -89,9 +89,9 @@ const LoginPage = {
     e.preventDefault();
     const email = document.getElementById('fp-email').value.trim().toLowerCase();
     const btn = document.getElementById('fp-send');
-    if (!Human.ready('fp-human')) {
+    if (!(await Human.ready('fp-human'))) {
       const box = document.getElementById('fp-error');
-      box.textContent = "Hold on a second, we're checking you're not a robot."; box.hidden = false;
+      box.textContent = Human.problem('fp-human'); box.hidden = false;
       return;
     }
     btn.disabled = true; btn.textContent = 'Sending…';
@@ -161,7 +161,7 @@ const LoginPage = {
     };
     const creds = demoUsers[role];
     if (!creds) return;
-    if (!Human.ready('login-human')) { this.loginError("Hold on a second, we're checking you're not a robot."); return; }
+    if (!(await Human.ready('login-human'))) { this.loginError(Human.problem('login-human')); return; }
     const result = await Auth.login(creds.email, creds.password, Human.token('login-human'));
     Human.reset('login-human');
     if (result.success) {

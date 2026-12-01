@@ -183,7 +183,7 @@ const RegisterPage = {
     if (!pw.len) return this.showError('Use a password with at least 8 characters.', 'reg-password');
     if (!pw.same) return this.showError("The two passwords don't match.", 'reg-confirm');
     if (!document.getElementById('reg-agree').checked) return this.showError('Please agree to the terms to continue.', 'reg-agree');
-    if (!Human.ready('su-human')) return this.showError("Hold on a second, we're checking you're not a robot.");
+    if (!(await Human.ready('su-human'))) return this.showError(Human.problem('su-human'));
     data.turnstileToken = Human.token('su-human');
 
     const btn = document.getElementById('su-submit');
