@@ -6,8 +6,8 @@ const db = require('../database');
 const { createNotification, notifyAdmins } = require('./notify');
 
 const FEE_LABEL = 'RoomMe service fee';
-const FEE_PAYEE = 'roomme';
-const MOVE_IN_LABEL = 'Move-in payment (1 month advance + 2 months deposit)'; // stands in for a landlord id on fee bills, so only admins can confirm them
+const FEE_PAYEE = 'roomme'; // stands in for a landlord id on fee bills, so only admins can confirm them
+const MOVE_IN_LABEL = 'Move-in payment (1 month advance + 2 months deposit)';
 
 function amount() {
   const n = Number(process.env.SERVICE_FEE ?? 199);
@@ -71,4 +71,31 @@ function notifyFeeSubmitted(tenantName, payment) {
     message: `${tenantName} sent the ₱${payment.amount} service fee. Check the receipt and confirm.`, link: '/payments' });
 }
 
-module.exports = { MOVE_IN_LABEL, FEE_LABEL, FEE_PAYEE, amount, payTo, isFee, createFor, confirmTenancy, onFeePaid, notifyFeeSubmitted };
+// Older tenancies got three move-in bills (advance, deposit pt 1, deposit pt 2).
+// Combine each set into one move-in bill, but only when all three are in the same state
+// (all paid, or all still unpaid), so nobody's half-paid history gets mixed up.
+const OLD_MOVE_IN = ['1st Month Advance', 'Security Deposit (Pt 1)', 'Security Deposit (Pt 2)'];
+function mergeOldMoveInBills() {
+  const rows = db.prepare(`SELECT * FROM payments WHERE month IN (?,?,?) ORDER BY createdAt`).all(...OLD_MOVE_IN);
+  const groups = new Map();
+  for (const r of rows) {
+    const k = r.tenantId + '|' + r.propertyId;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  }
+  let merged = 0;
+  for (const set of groups.values()) {
+    if (set.length !== 3 || new Set(set.map(r => r.month)).size !== 3) continue;
+    const status = set[0].status;
+    if (!set.every(r => r.status === status) || !['Paid', 'Pending', 'Rejected', 'Cancelled'].includes(status)) continue;
+    const keep = set.find(r => r.month === OLD_MOVE_IN[0]);
+    const total = set.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+    db.prepare('UPDATE payments SET amount = ?, month = ? WHERE id = ?').run(total, MOVE_IN_LABEL, keep.id);
+    for (const r of set) if (r.id !== keep.id) db.prepare('DELETE FROM payments WHERE id = ?').run(r.id);
+    merged++;
+  }
+  if (merged) console.log(`💳 Combined ${merged} older move-in bill set(s) into one payment each`);
+  return merged;
+}
+
+module.exports = { mergeOldMoveInBills, MOVE_IN_LABEL, FEE_LABEL, FEE_PAYEE, amount, payTo, isFee, createFor, confirmTenancy, onFeePaid, notifyFeeSubmitted };

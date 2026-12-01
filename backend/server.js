@@ -119,4 +119,5 @@ realtime.init(server, corsOrigin);
 server.listen(PORT, () => {
   console.log(`🚀 RoomMe server running at http://localhost:${PORT}`);
   geo.backfillCoordinates();
+  try { require('./services/fee').mergeOldMoveInBills(); } catch (e) { console.error('Move-in bill merge failed:', e.message); }
 });

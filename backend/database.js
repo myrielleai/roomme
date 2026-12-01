@@ -226,15 +226,11 @@ function seed() {
 
     const iPay = db.prepare('INSERT OR IGNORE INTO payments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
     // Maria: move-in costs, then 1st monthly rent paid; next month is generated automatically
-    iPay.run('pay7','u1','p1','u3',8500,'1st Month Advance',mariaIn,day(-57),'Paid','Bank Transfer','RCV-1001',null,now);
-    iPay.run('pay8','u1','p1','u3',8500,'Security Deposit (Pt 1)',mariaIn,day(-57),'Paid','Bank Transfer','RCV-1002',null,now);
-    iPay.run('pay9','u1','p1','u3',8500,'Security Deposit (Pt 2)',mariaIn,day(-57),'Paid','Bank Transfer','RCV-1003',null,now);
+    iPay.run('pay7','u1','p1','u3',25500,'Move-in payment (1 month advance + 2 months deposit)',mariaIn,day(-57),'Paid','Bank Transfer','RCV-1001',null,now);
     const m1 = monthAfter(mariaIn, 1);
     iPay.run('pay1','u1','p1','u3',8500,rentLabel(m1),m1.toISOString().slice(0,10),day(-26),'Paid','GCash','RCV-1004',null,now);
     // James: move-in costs paid
-    iPay.run('pay4','u2','p3','u3',15000,'1st Month Advance',jamesIn,day(-22),'Paid','GCash','RCV-1101',null,now);
-    iPay.run('pay5','u2','p3','u3',15000,'Security Deposit (Pt 1)',jamesIn,day(-22),'Paid','GCash','RCV-1102',null,now);
-    iPay.run('pay6','u2','p3','u3',15000,'Security Deposit (Pt 2)',jamesIn,day(-22),'Paid','GCash','RCV-1103',null,now);
+    iPay.run('pay4','u2','p3','u3',45000,'Move-in payment (1 month advance + 2 months deposit)',jamesIn,day(-22),'Paid','GCash','RCV-1101',null,now);
     // Rooms reflect who lives there
     db.prepare("UPDATE properties SET availableSlots = 0, available = 0 WHERE id = 'p1'").run();
     db.prepare("UPDATE properties SET availableSlots = 1 WHERE id = 'p3'").run();
