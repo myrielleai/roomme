@@ -29,6 +29,26 @@ const LandingPage = {
           </div>
         </section>
 
+        <section class="lp-about">
+          <div class="rm-wrap">
+            <h2 class="lp-title">What is RoomMe?</h2>
+            <p class="lp-about-lead">RoomMe helps college students in Metro Manila find a place to stay near campus.</p>
+            <p class="lp-about-sub">Pick your school to see rooms you can walk to, from bedspaces to studios, with the walk to class worked out for each one.</p>
+            <div class="lp-about-grid">
+              <article class="lp-about-card">
+                <span class="lp-about-tag">For students</span>
+                <h3>Find a room you can walk to class from</h3>
+                <p>Compare rooms by price and distance, see the move-in cost before you apply, and message the landlord before paying anything.</p>
+              </article>
+              <article class="lp-about-card">
+                <span class="lp-about-tag">For landlords</span>
+                <h3>Reach students from nearby schools</h3>
+                <p>List your rooms for free. Applications, chats, contracts and rent receipts all stay in one place.</p>
+              </article>
+            </div>
+          </div>
+        </section>
+
         <section class="lp-features">
           <div class="rm-wrap">
             <h2 class="lp-title">${guest ? 'Free to join' : 'Chat, apply and pay in one place'}</h2>

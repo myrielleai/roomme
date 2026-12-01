@@ -24,12 +24,12 @@ services:
         sync: false
       - key: APP_URL
         sync: false
-      - key: RESEND_API_KEY
+      - key: BREVO_API_KEY
         sync: false
       - key: EMAIL_FROM
-        value: RoomMe <onboarding@resend.dev>
+        sync: false
       - key: SHOW_DEMO_OTP
-        value: "true"
+        value: "false"
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD

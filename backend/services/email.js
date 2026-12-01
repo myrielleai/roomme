@@ -1,5 +1,10 @@
 // Email service
-// Priority: Resend API (RESEND_API_KEY) → SMTP via nodemailer (SMTP_*) → console log.
+// Priority: Brevo API (BREVO_API_KEY) → Resend API (RESEND_API_KEY) → SMTP via nodemailer (SMTP_*) → console log.
+//
+// On Render's free plan, SMTP is blocked (ports 25/465/587), so use Brevo or Resend there: both
+// send over normal HTTPS. Brevo works without owning a domain: verify one sender address
+// (e.g. your Gmail) in Brevo and set EMAIL_FROM to it. Resend needs your own verified domain;
+// its onboarding@resend.dev test address only delivers to the Resend account owner.
 // Returns true if an email provider accepted the message, false if none is configured.
 // Throws if a provider is configured but rejected the message.
 const nodemailer = require('nodemailer');
@@ -7,6 +12,7 @@ const nodemailer = require('nodemailer');
 const APP_NAME = 'RoomMe';
 
 function provider() {
+  if (process.env.BREVO_API_KEY) return 'brevo';
   if (process.env.RESEND_API_KEY) return 'resend';
   if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) return 'smtp';
   return null;
@@ -27,6 +33,24 @@ async function sendEmail({ to, subject, html, text }) {
   if (!which) {
     console.log(`\n📧 [email not configured] To: ${to}\n   Subject: ${subject}\n   ${text || ''}\n`);
     return false;
+  }
+
+  if (which === 'brevo') {
+    // EMAIL_FROM like "RoomMe <you@gmail.com>"; the address must be a verified sender in Brevo
+    const from = process.env.EMAIL_FROM || '';
+    const m = from.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+    const sender = m ? { name: m[1].trim() || APP_NAME, email: m[2].trim() } : { name: APP_NAME, email: from.trim() };
+    if (!sender.email) throw new Error('Set EMAIL_FROM to the sender address you verified in Brevo');
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': process.env.BREVO_API_KEY, 'Content-Type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender, to: [{ email: to }], subject, htmlContent: html, textContent: text }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`Brevo rejected the email (${res.status}): ${body.slice(0, 300)}`);
+    }
+    return true;
   }
 
   if (which === 'resend') {

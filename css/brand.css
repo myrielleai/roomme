@@ -861,3 +861,15 @@ a.adm-name:hover { text-decoration: underline; }
 /* Cloudflare Turnstile bot check: a small box above the button */
 .human-check:empty { display: none; }
 .human-check { width: 100%; }
+
+/* Homepage: "What is RoomMe?" */
+.lp-about { padding: var(--gap-section) 0 0; }
+.lp-about-lead { font-size: clamp(1.25rem, 2.2vw, 1.55rem); line-height: 1.35; font-weight: 700; max-width: 75ch; color: var(--ink); margin: 4px 0 8px; }
+.lp-about-sub { font-size: 1.1rem; line-height: 1.55; color: var(--ink-2); font-weight: 500; max-width: 80ch; margin: 0 0 30px; }
+.lp-about-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 760px) { .lp-about-grid { grid-template-columns: 1fr; } }
+.lp-about-card { padding: 22px 24px 24px; background: var(--paper); border: 2px solid var(--ink); border-radius: 14px; box-shadow: 5px 5px 0 var(--ink); }
+.lp-about-card h3 { font-size: 1.25rem; margin: 12px 0 6px; }
+.lp-about-card p { color: var(--ink-2); }
+.lp-about-tag { display: inline-block; padding: 3px 12px; border-radius: 999px; border: 2px solid var(--ink); background: var(--yellow); font-weight: 800; font-size: 0.85rem; }
+.lp-about-card + .lp-about-card .lp-about-tag { background: var(--red); color: #fff; }
