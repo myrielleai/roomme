@@ -31,16 +31,17 @@ const YEAR_LEVELS = ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year',
 // exactly what the email service answered (handy when sign-up codes don't arrive)
 router.post('/admin/test-email', requireAuth, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: 'Forbidden' });
-  const { sendEmail, provider } = require('../services/email');
+  const { sendEmail, provider, parseFrom } = require('../services/email');
+  const from = parseFrom(process.env.EMAIL_FROM).email || '(EMAIL_FROM is empty)';
   const to = String((req.body && req.body.to) || req.user.email || '').trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return res.status(400).json({ error: 'Enter a valid email address' });
   try {
     const sent = await sendEmail({ to, subject: 'RoomMe test email',
       text: 'If you can read this, RoomMe can send email.', html: '<p>If you can read this, <strong>RoomMe can send email</strong>.</p>' });
     if (!sent) return res.json({ ok: false, provider: null, message: 'No email service is set up on the server.' });
-    res.json({ ok: true, provider: provider(), message: `Sent to ${to}. Check the inbox and Spam.` });
+    res.json({ ok: true, provider: provider(), message: `Sent from ${from} to ${to}. Check the inbox and Spam.` });
   } catch (e) {
-    res.json({ ok: false, provider: provider(), message: e.message });
+    res.json({ ok: false, provider: provider(), message: `${e.message} (sending from: ${from})` });
   }
 });
 

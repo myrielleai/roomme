@@ -28,6 +28,15 @@ function escapeHtml(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+// Read "Name <email>" however it was typed in the dashboard: with or without quotes,
+// extra spaces, or just the bare address
+function parseFrom(value) {
+  const raw = String(value || '').trim().replace(/^['"]+|['"]+$/g, '').trim();
+  const email = (raw.match(/[^\s<>"',;]+@[^\s<>"',;]+\.[^\s<>"',;]+/) || [''])[0].toLowerCase();
+  const name = raw.split('<')[0].replace(/['"]/g, '').trim();
+  return { name: (raw.includes('<') && name) ? name : APP_NAME, email };
+}
+
 async function sendEmail({ to, subject, html, text }) {
   const which = provider();
   if (!which) {
@@ -36,10 +45,8 @@ async function sendEmail({ to, subject, html, text }) {
   }
 
   if (which === 'brevo') {
-    // EMAIL_FROM like "RoomMe <you@gmail.com>"; the address must be a verified sender in Brevo
-    const from = process.env.EMAIL_FROM || '';
-    const m = from.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
-    const sender = m ? { name: m[1].trim() || APP_NAME, email: m[2].trim() } : { name: APP_NAME, email: from.trim() };
+    // EMAIL_FROM like "RoomMe <you@gmail.com>" or just "you@gmail.com"; it must be a verified sender in Brevo
+    const sender = parseFrom(process.env.EMAIL_FROM);
     if (!sender.email) throw new Error('Set EMAIL_FROM to the sender address you verified in Brevo');
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
@@ -133,4 +140,4 @@ function sendNotificationEmail(to, { title, message, link }) {
   return sendEmail({ to, subject: `${title} — RoomMe`, html, text: `${title}\n\n${message}\n\n${url}` });
 }
 
-module.exports = { sendEmail, sendOtpEmail, sendNotificationEmail, provider };
+module.exports = { sendEmail, sendOtpEmail, sendNotificationEmail, provider, parseFrom };
