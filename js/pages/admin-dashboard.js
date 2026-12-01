@@ -110,7 +110,34 @@ const AdminDashboard = {
           ${c.unconfirmed.length ? `${c.unconfirmed.length} sign-up${c.unconfirmed.length > 1 ? 's' : ''} never confirmed their email.` : ''}
           ${c.suspended.length ? `${c.suspended.length} account${c.suspended.length > 1 ? 's are' : ' is'} suspended.` : ''}
           <a href="#/admin/users">See people</a></p>` : ''}
+      </section>
+
+      <section class="adm-block">
+        <h2>Email check</h2>
+        <p class="adm-note" style="margin:0 0 12px">Sign-up and password codes go out by email. Send yourself a test to make sure it works.</p>
+        <form class="adm-mailtest" onsubmit="AdminDashboard.testEmail(event)">
+          <input class="form-input" id="adm-mail-to" type="email" required value="${escapeHtml(user.email || '')}" aria-label="Send the test to" />
+          <button class="btn btn-secondary" id="adm-mail-btn" type="submit">Send test email</button>
+        </form>
+        <p class="adm-mailtest-out" id="adm-mail-out" role="status" hidden></p>
       </section>`);
+  },
+
+  async testEmail(e) {
+    e.preventDefault();
+    const btn = document.getElementById('adm-mail-btn');
+    const out = document.getElementById('adm-mail-out');
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const r = await API.post('/users/admin/test-email', { to: document.getElementById('adm-mail-to').value.trim() });
+      out.className = 'adm-mailtest-out ' + (r.ok ? 'is-ok' : 'is-bad');
+      out.textContent = r.ok ? `✓ ${r.message}` : `Didn't send${r.provider ? ` (${r.provider})` : ''}: ${r.message}`;
+    } catch (err) {
+      out.className = 'adm-mailtest-out is-bad';
+      out.textContent = err.message;
+    }
+    out.hidden = false;
+    btn.disabled = false; btn.textContent = 'Send test email';
   },
 
   // ─── Verification: landlords' IDs and listings' papers ──────────────────

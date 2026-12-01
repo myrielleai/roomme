@@ -873,3 +873,10 @@ a.adm-name:hover { text-decoration: underline; }
 .lp-about-card p { color: var(--ink-2); }
 .lp-about-tag { display: inline-block; padding: 3px 12px; border-radius: 999px; border: 2px solid var(--ink); background: var(--yellow); font-weight: 800; font-size: 0.85rem; }
 .lp-about-card + .lp-about-card .lp-about-tag { background: var(--red); color: #fff; }
+
+/* Admin: email check */
+.adm-mailtest { display: flex; gap: 10px; flex-wrap: wrap; max-width: 560px; }
+.adm-mailtest .form-input { flex: 1 1 240px; }
+.adm-mailtest-out { margin-top: 12px; padding: 12px 14px; border: 2px solid var(--ink); border-radius: 10px; font-weight: 600; max-width: 760px; overflow-wrap: anywhere; }
+.adm-mailtest-out.is-ok { background: #CFEBD9; }
+.adm-mailtest-out.is-bad { background: var(--yellow-soft, #FFF1C9); }
